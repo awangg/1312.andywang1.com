@@ -225,7 +225,6 @@ function home() {
     else connect(message);
   };
   show(h('div', { className: 'home' },
-    h('div', { className: 'cast' }, Object.keys(ROLES).map(icon)),
     title(),
     h('p', { className: 'lead' }, 'Lie about who you know. Be the last one with friends in high places.'),
     seat && button(`Return to room ${seat.code}`, () => connect(), { className: 'primary' }),
