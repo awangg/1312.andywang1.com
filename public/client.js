@@ -429,11 +429,18 @@ function rival(g, p, seatName) {
       }),
       p.lost.map(role => h('span', { className: `pip lost ${role}`, title: `Lost the ${ROLES[role].name}` }, icon(role), h('span', { className: 'sr-only' }, `Lost the ${ROLES[role].name}`))),
     ),
-    h('span', { className: 'coins' }, coinText(p.coins)),
+    coinPile(p.coins),
   );
 }
 
 const coinText = n => `${n} ${n === 1 ? 'coin' : 'coins'}`;
+
+/** Phones show the count as text; larger screens show coins, with every five as a stack (see style.css). */
+const coinPile = n => h('span', { className: `coins ${n ? '' : 'none'}` },
+  h('span', { className: 'pile' }, [...Array(Math.floor(n / 5)).fill('stack'), ...Array(n % 5).fill('coin')].map(name =>
+    h('img', { className: name, src: `assets/${name}.svg`, alt: '' }))),
+  h('span', { className: 'count' }, coinText(n)),
+);
 
 function waitingOn(g) {
   const ids = g.phase.waiting?.filter(id => id !== state.you);
@@ -458,7 +465,7 @@ function hand(g, me) {
     render();
   };
   return [
-    h('div', { className: 'row' }, h('span', { className: `who ${playerColor(me.id)}` }, 'Your cards'), h('span', { className: 'coins' }, coinText(me.coins))),
+    h('div', { className: 'row' }, h('span', { className: `who ${playerColor(me.id)}` }, 'Your cards'), coinPile(me.coins)),
     h('div', { className: 'hand' },
       me.hand.map((role, i) => count
         ? button([icon(role), ROLES[role].name], () => toggle(i), { className: `card ${role}`, ariaPressed: String(picked.has(i)) })

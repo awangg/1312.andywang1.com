@@ -59,6 +59,7 @@ input { width: 100%; min-width: 0; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .who { font-weight: 700; overflow-wrap: anywhere; }
 .coins { color: var(--accent); font-weight: 700; white-space: nowrap; }
+.pile { display: none; }
 .hint, .tag, .note { color: var(--muted); }
 .tag, .note { font-size: .875rem; }
 
@@ -215,10 +216,23 @@ button.pip .icon { width: 78%; } /* a guess */
   .pip.lost { box-shadow: 0 0 0 2px var(--role); }
   .rival.out .pips { opacity: .6; }
 
+  .coins { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 1.5rem; }
+  .pile { display: flex; gap: .125rem; }
+  .pile img { width: 1.5rem; height: 1.5rem; }
+  .pile .coin + .coin { margin-left: -.875rem; }
+  .coins.none .pile { display: none; }
+  .rival .coins { justify-self: center; }
+
   .dock { grid-template-columns: 18rem minmax(0, 1fr); align-items: start; gap: 1.25rem; border: 1px solid var(--line); border-bottom: 0; border-radius: 1rem 1rem 0 0; margin: 0; }
   .dock > :only-child { grid-column: 1 / -1; }
   .choices { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
   .choices > :last-child:nth-child(odd):not(.putsch) { grid-column: auto; }
+}
+
+/* With a mouse, the number appears on hover; touch screens always show it */
+@media (min-width: 44rem) and (hover: hover) {
+  .coins:not(.none) .count { position: absolute; bottom: calc(100% + .25rem); left: 50%; z-index: 1; translate: -50%; padding: .125rem .5rem; border-radius: .25rem; background: var(--text); color: var(--on-fill); font-size: .875rem; opacity: 0; pointer-events: none; }
+  .coins:hover .count { opacity: 1; }
 }
 
 /* Overlays */
