@@ -133,7 +133,15 @@ document.addEventListener('visibilitychange', () => {
 
 const nameOf = (id, g = state.game) =>
   id === state.you ? 'You' : (g?.players ?? state.players).find(p => p.id === id)?.name ?? 'Someone';
-const verb = (id, plural, singular) => `${nameOf(id)} ${id === state.you ? plural : singular}`;
+
+// Event lines are lists of plain text and { text, id | role } parts, so names and roles can be colored.
+const who = (id, text = nameOf(id)) => ({ id, text });
+const the = role => ({ role, text: ROLES[role].name });
+const verb = (id, plural, singular) => [who(id), ` ${id === state.you ? plural : singular}`];
+const plain = line => line.map(part => part.text ?? part).join('');
+const rich = line => line.map(part => part.text ? h('b', { className: part.role ?? playerColor(part.id) }, part.text) : part);
+const playerColor = id => `player-${state.game.players.findIndex(p => p.id === id)}`;
+
 const inGame = () => state.game && state.game.phase.name !== 'over';
 
 function update(next) {
@@ -162,29 +170,29 @@ function describe(old, g, seatsBefore) {
   const coins = (id, view) => view.players.find(p => p.id === id).coins;
 
   for (const p of quit) {
-    if (old.players.find(q => q.id === p.id)?.cards) lines.push(`${p.name} left the game`);
+    if (old.players.find(q => q.id === p.id)?.cards) lines.push([who(p.id, p.name), ' left the game']);
   }
 
   if (!quit.length) {
     if (phase.name === 'action') {
       if (now) lines.push(headline(g));
-      else if (coins(actor, g) === coins(actor, old) + 1) lines.push(`${verb(actor, 'take', 'takes')} income`);
-      else if (losses.length) lines.push(`${verb(actor, 'launch', 'launches')} a putsch against ${nameOf(losses[0].id)}`);
+      else if (coins(actor, g) === coins(actor, old) + 1) lines.push([...verb(actor, 'take', 'takes'), ' income']);
+      else if (losses.length) lines.push([...verb(actor, 'launch', 'launches'), ' a putsch against ', who(losses[0].id)]);
     }
     if (now?.block && !was?.block) lines.push(headline(g));
 
     if (phase.name === 'challenge' || phase.name === 'challengeBlock') {
       const loser = g.phase.name === 'lose' ? g.phase.player : losses[0]?.id;
       const claimant = was.block?.by ?? actor;
-      const role = ROLES[was.block?.role ?? ACTIONS[was.action].role].name;
-      if (loser === claimant) lines.push(`Challenged! ${verb(claimant, 'were', 'was')} bluffing about the ${role}`);
-      else if (loser) lines.push(`${nameOf(loser)} challenged, but ${verb(claimant, 'had', 'had')} the ${role}`);
-      else if (was.block && !now) lines.push('The block stands');
+      const role = the(was.block?.role ?? ACTIONS[was.action].role);
+      if (loser === claimant) lines.push(['Challenged! ', ...verb(claimant, 'were', 'was'), ' bluffing about the ', role]);
+      else if (loser) lines.push([who(loser), ' challenged, but ', ...verb(claimant, 'had', 'had'), ' the ', role]);
+      else if (was.block && !now) lines.push(['The block stands']);
     }
-    if (phase.name === 'exchange' && g.phase.name !== 'exchange') lines.push(`${verb(actor, 'finish', 'finishes')} exchanging cards`);
-    for (const { id, role } of losses) lines.push(`${verb(id, 'lose', 'loses')} the ${ROLES[role].name}`);
+    if (phase.name === 'exchange' && g.phase.name !== 'exchange') lines.push([...verb(actor, 'finish', 'finishes'), ' exchanging cards']);
+    for (const { id, role } of losses) lines.push([...verb(id, 'lose', 'loses'), ' the ', the(role)]);
     if (!losses.length && !now && !was?.block && (phase.name === 'challenge' || phase.name === 'block')) {
-      lines.push(`${ACTIONS[was.action].name} goes through`);
+      lines.push([`${ACTIONS[was.action].name} goes through`]);
     }
   }
   if (g.phase.name === 'over' && phase.name !== 'over') lines.push(headline(g));
@@ -193,16 +201,16 @@ function describe(old, g, seatsBefore) {
 
 function headline(g) {
   const { phase, pending, turn } = g;
-  if (phase.name === 'over') return `${verb(phase.winner, 'win', 'wins')}!`;
-  if (phase.name === 'action') return turn === state.you ? 'Your turn' : `${nameOf(turn)}'s turn`;
-  if (phase.name === 'lose') return `${verb(phase.player, 'must', 'must')} give up a card`;
-  if (phase.name === 'exchange') return `${verb(turn, 'are', 'is')} exchanging cards`;
+  if (phase.name === 'over') return [...verb(phase.winner, 'win', 'wins'), '!'];
+  if (phase.name === 'action') return turn === state.you ? ['Your turn'] : [who(turn), "'s turn"];
+  if (phase.name === 'lose') return [...verb(phase.player, 'must', 'must'), ' give up a card'];
+  if (phase.name === 'exchange') return [...verb(turn, 'are', 'is'), ' exchanging cards'];
   if (pending.block) {
-    return `${verb(pending.block.by, 'block', 'blocks')}, claiming the ${ROLES[pending.block.role].name}`;
+    return [...verb(pending.block.by, 'block', 'blocks'), ', claiming the ', the(pending.block.role)];
   }
   const { plan, role } = ACTIONS[pending.action];
-  const target = pending.target ? ` ${pending.target === state.you ? 'you' : nameOf(pending.target)}` : '';
-  return `${verb(turn, 'want', 'wants')} to ${plan}${target}${role ? `, claiming the ${ROLES[role].name}` : ''}`;
+  const target = pending.target ? [' ', pending.target === state.you ? who(pending.target, 'you') : who(pending.target)] : [];
+  return [...verb(turn, 'want', 'wants'), ` to ${plan}`, ...target, ...(role ? [', claiming the ', the(role)] : [])];
 }
 
 // --- Screens ---
@@ -248,7 +256,7 @@ function render() {
   const { game } = state;
   show(topBar(), game ? table(game) : lobby());
   if ($('room').open) roomPanel();
-  $('live').textContent = game ? headline(game) : `${state.players.length} in the room`;
+  $('live').textContent = game ? plain(headline(game)) : `${state.players.length} in the room`;
 }
 
 const topBar = () => h('header', {},
@@ -331,9 +339,9 @@ function table(g) {
   return [
     h('div', { className: 'table' },
       h('section', { className: 'news' },
-        h('h2', {}, headline(g)),
+        h('h2', {}, rich(headline(g))),
         waitingOn(g),
-        h('ol', { className: 'feed' }, feed.filter(line => line !== headline(g)).slice(0, 3).map(line => h('li', {}, line))),
+        h('ol', { className: 'feed' }, feed.filter(line => plain(line) !== plain(headline(g))).slice(0, 3).map(line => h('li', {}, rich(line)))),
       ),
       h('section', { className: 'rivals', ariaLabel: 'Other players' }, rivals.map((p, i) => rival(g, p, SEATS[rivals.length]?.[i]))),
     ),
@@ -349,7 +357,7 @@ function rival(g, p, seatName) {
   const thinking = g.phase.waiting?.includes(p.id) || g.phase.player === p.id;
   const status = !p.cards ? 'out' : !seat?.online ? 'offline' : thinking ? 'deciding' : '';
   return h('article', { className: `rival seat-${seatName} ${p.cards ? '' : 'out'} ${g.turn === p.id && g.phase.name !== 'over' ? 'turn' : ''}` },
-    h('span', { className: 'who' }, p.name),
+    h('span', { className: `who ${playerColor(p.id)}` }, p.name),
     h('span', { className: 'tag' }, status),
     h('span', { className: 'pips' },
       Array.from({ length: p.cards }, () => h('span', { className: 'pip', title: 'Hidden card' })),
@@ -363,7 +371,7 @@ const coinText = n => `${n} ${n === 1 ? 'coin' : 'coins'}`;
 
 function waitingOn(g) {
   const ids = g.phase.waiting?.filter(id => id !== state.you);
-  return ids?.length > 0 && h('p', { className: 'hint' }, `Waiting for ${ids.map(id => nameOf(id)).join(', ')}`);
+  return ids?.length > 0 && h('p', { className: 'hint' }, 'Waiting for ', rich(ids.flatMap((id, i) => i ? [', ', who(id)] : [who(id)])));
 }
 
 /** How many cards you must select now, if any. */
@@ -384,7 +392,7 @@ function hand(g, me) {
     render();
   };
   return [
-    h('div', { className: 'row' }, h('span', { className: 'who' }, 'Your cards'), h('span', { className: 'coins' }, coinText(me.coins))),
+    h('div', { className: 'row' }, h('span', { className: `who ${playerColor(me.id)}` }, 'Your cards'), h('span', { className: 'coins' }, coinText(me.coins))),
     h('div', { className: 'hand' },
       me.hand.map((role, i) => count
         ? button([icon(role), ROLES[role].name], () => toggle(i), { className: `card ${role}`, ariaPressed: String(picked.has(i)) })
@@ -425,12 +433,12 @@ function controls(g, me) {
 }
 
 /** A button for claiming a role, noting privately whether it would be true. */
-function choice(label, role, me, onclick, note, disabled) {
+function choice(label, role, me, onclick, note, disabled, extraClass = '') {
   const truth = role && (me.hand.includes(role) ? 'true' : 'bluff');
   return button([
     h('span', { className: 'label' }, role && icon(role), label),
     (note || truth) && h('span', { className: 'note' }, note, note && truth && ' · ', truth && h('span', { className: 'truth' }, truth)),
-  ], onclick, { className: `choice ${role ?? ''}`, disabled });
+  ], onclick, { className: `choice ${role ?? ''} ${extraClass}`, disabled });
 }
 
 function actions(me) {
@@ -444,7 +452,9 @@ function actions(me) {
         action = id;
         render();
       },
-      a.note, me.coins < (a.cost ?? 0) || (forced && id !== 'coup'),
+      id === 'coup' && me.coins < a.cost ? `${coinText(a.cost - me.coins)} to go` : a.note,
+      me.coins < (a.cost ?? 0) || (forced && id !== 'coup'),
+      id === 'coup' ? 'putsch' : '',
     ))),
   ];
 }

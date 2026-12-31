@@ -65,10 +65,19 @@ input { width: 100%; min-width: 0; }
 /* Role colors */
 
 .duke { --role: #7a3b8f; }
-.assassin { --role: #333; }
+.assassin { --role: #1a1a1a; }
 .captain { --role: #0a6795; }
 .ambassador { --role: #1a7039; }
 .contessa { --role: #a84c0b; }
+
+/* Player colors, by seat, so everyone sees the same ones */
+.player-0 { --role: #b0203a; }
+.player-1 { --role: #0b6560; }
+.player-2 { --role: #a81a78; }
+.player-3 { --role: #75450f; }
+.player-4 { --role: #4338a8; }
+.player-5 { --role: #575c00; }
+.who, .news b { color: var(--role, inherit); }
 
 .icon { flex: none; width: 2.5rem; height: 2.5rem; border-radius: .25rem; }
 
@@ -111,6 +120,8 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
 
 .news { display: grid; gap: .375rem; align-content: start; flex: 1; }
 .feed { color: var(--muted); font-size: .9375rem; }
+.feed li { padding-block: .3125rem; }
+.feed li + li { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 
 .dock {
   position: sticky;
@@ -146,6 +157,9 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
 .choice .icon { width: 1.5rem; height: 1.5rem; }
 .choice .note { font-weight: 400; font-size: .8125rem; }
 .choice .truth { color: var(--role); }
+.choices > .putsch { grid-column: 1 / -1; align-content: center; min-height: 4.25rem; background: var(--text); border-color: var(--text); color: var(--on-fill); text-align: center; }
+.putsch .label { justify-content: center; font-size: 1.5rem; font-weight: 900; }
+.putsch .note { color: inherit; }
 
 /* Tablets and up: fill the screen, and seat everyone around a table with the news in the middle */
 
@@ -199,7 +213,7 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
   .dock { grid-template-columns: 18rem minmax(0, 1fr); align-items: start; gap: 1.25rem; border: 1px solid var(--line); border-bottom: 0; border-radius: 1rem 1rem 0 0; margin: 0; }
   .dock > :only-child { grid-column: 1 / -1; }
   .choices { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
-  .choices > :last-child:nth-child(odd) { grid-column: auto; }
+  .choices > :last-child:nth-child(odd):not(.putsch) { grid-column: auto; }
 }
 
 /* Overlays */
