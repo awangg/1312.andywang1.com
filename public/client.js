@@ -27,6 +27,7 @@ let state; // the latest view from the server
 let feed = []; // recent events, newest first
 let action; // an action waiting for a target
 let picked = new Set(); // cards selected in hand
+let guesses = JSON.parse(localStorage.getItem('guesses') ?? '{}'); // player id -> your guess for each hidden card
 let retry;
 let rejoining = false;
 let hiddenAt = 0;
@@ -112,6 +113,7 @@ function receive(message) {
 
 function forget() {
   $('room').close();
+  setGuesses({});
   saved.clear();
   state = undefined;
   history.replaceState(null, '', location.pathname);
@@ -149,6 +151,9 @@ function update(next) {
   state = next;
   const [old, g] = [before?.game, next.game];
   const restarted = old?.phase.name === 'over' && g?.phase.name !== 'over';
+  if (restarted) setGuesses({});
+  else if (old && g) updateGuesses(old, g);
+  if (g?.phase.name === 'over') localStorage.removeItem('guesses'); // don't carry them into the next game
   if (!old || !g || restarted) feed = [];
   else feed = [...describe(old, g, before.players).reverse(), ...feed].slice(0, 30);
 
@@ -158,6 +163,63 @@ function update(next) {
     picked = new Set();
   }
   render();
+}
+
+// --- Guesses: private notes on hidden cards, never sent to the server ---
+
+function setGuesses(next) {
+  guesses = next;
+  localStorage.setItem('guesses', JSON.stringify(guesses));
+  $('guess').close();
+}
+
+/** Drops guesses about cards that have since been lost, or shown and swapped. */
+function updateGuesses(old, g) {
+  const before = JSON.stringify(guesses);
+  const shown = challengeResult(old, g);
+  if (shown && shown.loser !== shown.claimant) {
+    const slots = guesses[shown.claimant] ?? [];
+    const i = slots.indexOf(shown.role);
+    if (i >= 0) slots[i] = null;
+  }
+  g.players.forEach((p, i) => {
+    const slots = guesses[p.id];
+    if (!slots) return;
+    for (const role of p.lost.slice(old.players[i].lost.length)) {
+      // Remove the matching guess, else an empty slot, else the last guess.
+      const match = slots.indexOf(role);
+      slots.splice(match >= 0 ? match : slots.lastIndexOf(null), 1);
+    }
+  });
+  if (JSON.stringify(guesses) !== before) setGuesses(guesses);
+}
+
+function guessPanel(p, slot) {
+  const choose = role => {
+    const slots = guesses[p.id] ?? Array(p.cards).fill(null);
+    slots[slot] = role;
+    setGuesses({ ...guesses, [p.id]: slots });
+    render();
+  };
+  const current = guesses[p.id]?.[slot];
+  $('guess').replaceChildren(
+    h('h2', {}, `What is ${p.name} hiding?`),
+    h('p', { className: 'hint' }, 'Only you can see your guess.'),
+    h('div', { className: 'guesses' }, Object.keys(ROLES).map(role =>
+      button([icon(role), ROLES[role].name], () => choose(role), { className: `card ${role}`, ariaPressed: String(role === current) }))),
+    ...(current ? [button('Clear guess', () => choose(null))] : []),
+    button('Cancel', () => $('guess').close(), { className: 'quiet' }),
+  );
+  $('guess').showModal();
+}
+
+/** How a challenge just ended, if one did: who lost it, and whose claim to which role was challenged. */
+function challengeResult(old, g) {
+  const { phase, pending, turn } = old;
+  if (phase.name !== 'challenge' && phase.name !== 'challengeBlock') return;
+  const loser = g.phase.name === 'lose' ? g.phase.player : g.players.find((p, i) => p.lost.length > old.players[i].lost.length)?.id;
+  if (!state.players.some(p => p.id === loser)) return; // nobody lost, or they left the game
+  return { loser, claimant: pending.block?.by ?? turn, role: pending.block?.role ?? ACTIONS[pending.action].role };
 }
 
 /** Works out what just happened by comparing two game states. */
@@ -181,14 +243,12 @@ function describe(old, g, seatsBefore) {
     }
     if (now?.block && !was?.block) lines.push(headline(g));
 
-    if (phase.name === 'challenge' || phase.name === 'challengeBlock') {
-      const loser = g.phase.name === 'lose' ? g.phase.player : losses[0]?.id;
-      const claimant = was.block?.by ?? actor;
-      const role = the(was.block?.role ?? ACTIONS[was.action].role);
-      if (loser === claimant) lines.push(['Challenged! ', ...verb(claimant, 'were', 'was'), ' bluffing about the ', role]);
-      else if (loser) lines.push([who(loser), ' challenged, but ', ...verb(claimant, 'had', 'had'), ' the ', role]);
-      else if (was.block && !now) lines.push(['The block stands']);
-    }
+    const result = challengeResult(old, g);
+    if (result) {
+      const { loser, claimant, role } = result;
+      if (loser === claimant) lines.push(['Challenged! ', ...verb(claimant, 'were', 'was'), ' bluffing about the ', the(role)]);
+      else lines.push([who(loser), ' challenged, but ', ...verb(claimant, 'had', 'had'), ' the ', the(role)]);
+    } else if (phase.name === 'challengeBlock' && !now) lines.push(['The block stands']);
     if (phase.name === 'exchange' && g.phase.name !== 'exchange') lines.push([...verb(actor, 'finish', 'finishes'), ' exchanging cards']);
     for (const { id, role } of losses) lines.push([...verb(id, 'lose', 'loses'), ' the ', the(role)]);
     if (!losses.length && !now && !was?.block && (phase.name === 'challenge' || phase.name === 'block')) {
@@ -360,7 +420,13 @@ function rival(g, p, seatName) {
     h('span', { className: `who ${playerColor(p.id)}` }, p.name),
     h('span', { className: 'tag' }, status),
     h('span', { className: 'pips' },
-      Array.from({ length: p.cards }, () => h('span', { className: 'pip', title: 'Hidden card' })),
+      Array.from({ length: p.cards }, (_, i) => {
+        const guess = guesses[p.id]?.[i];
+        const label = `${p.name}'s hidden card ${i + 1}, ${guess ? `your guess: ${ROLES[guess].name}` : 'add a guess'}`;
+        return i > 1 // drawn for an exchange, about to go back
+          ? h('span', { className: 'pip' })
+          : button(guess ? icon(guess) : '', () => guessPanel(p, i), { className: 'pip', title: label, ariaLabel: label });
+      }),
       p.lost.map(role => h('span', { className: `pip lost ${role}`, title: `Lost the ${ROLES[role].name}` }, icon(role), h('span', { className: 'sr-only' }, `Lost the ${ROLES[role].name}`))),
     ),
     h('span', { className: 'coins' }, coinText(p.coins)),
@@ -479,6 +545,7 @@ function help() {
       rule('Anyone can challenge a claim. If it was a bluff, the bluffer loses a card. If it was true, the challenger does, and the shown card is swapped for a new one.'),
       rule('Some actions can be blocked by claiming a role. Blocks can be challenged too.'),
       rule('A failed bluff to assassinate refunds the 3 coins. A block does not.'),
+      rule('Tap a hidden card to note what you think it is. Only you can see your guesses.'),
       rule('A putsch costs 7 coins and cannot be challenged or blocked. With 10 or more coins you must launch one.'),
     ),
     h('h2', {}, 'Roles'),

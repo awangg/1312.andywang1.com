@@ -113,6 +113,10 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
 .pip { display: grid; place-items: center; width: var(--pip); height: calc(var(--pip) * 1.2); border-radius: .25rem; background: var(--line); }
 .pip .icon { width: 100%; height: auto; aspect-ratio: 1; }
 .pip.lost { background: #fff; }
+button.pip { position: relative; min-height: 0; padding: 0; border: 0; }
+button.pip::after { content: ''; position: absolute; inset: -.25rem -.125rem; } /* easier to tap */
+button.pip:hover { filter: brightness(1.08); }
+button.pip .icon { width: 78%; } /* a guess */
 .pips:has(:nth-child(3 of .pip)) .pip + .pip { margin-left: calc(var(--pip) * -.6); } /* overlap the extra cards of an exchange */
 @media (max-width: 43.99rem) {
   .rivals:not(:has(:nth-child(4 of .rival))) { --pip: 2.75rem; }
@@ -206,7 +210,8 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
   .rival .tag { margin: 0; }
   .rival .tag:empty { display: none; }
   .rival .who:has(+ .tag:empty) { grid-column: 1 / -1; text-align: center; }
-  .pip { height: calc(var(--pip) * 1.3); border: 2px solid var(--raised); box-shadow: 0 0 0 1px var(--line); }
+  button.pip .icon { position: absolute; top: 6%; left: 6%; width: 58%; opacity: .75; } /* pencilled in the corner */
+  .pip, button.pip { height: calc(var(--pip) * 1.3); border: 2px solid var(--raised); box-shadow: 0 0 0 1px var(--line); }
   .pip.lost { box-shadow: 0 0 0 2px var(--role); }
   .rival.out .pips { opacity: .6; }
 
@@ -226,6 +231,8 @@ dialog { width: min(32rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); 
 dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog > * + * { margin-top: .75rem; }
 #help ul { display: grid; gap: .5rem; padding-left: 1.125rem; list-style: disc; }
+.guesses { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .5rem; }
+.guesses .icon { width: 4rem; }
 dialog dl { display: grid; gap: .625rem; }
 dialog dt { display: flex; align-items: center; gap: .5rem; font-weight: 700; }
 dialog dd { color: var(--muted); }
