@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { WebSocket } from 'ws';
+import { server } from '../src/server.ts';
+
+let port: number;
+const open: WebSocket[] = [];
+
+before(async () => {
+  server.listen(0);
+  await once(server, 'listening');
+  port = (server.address() as AddressInfo).port;
+});
+after(() => {
+  for (const socket of open) socket.terminate();
+  server.close();
+});
+
+async function connect() {
+  const socket = new WebSocket(`ws://localhost:${port}`);
+  open.push(socket);
+  const inbox: any[] = [];
+  let wake = () => {};
+  socket.on('message', data => {
+    inbox.push(JSON.parse(data.toString()));
+    wake();
+  });
+  await once(socket, 'open');
+  return {
+    socket,
+    send: (message: object) => socket.send(JSON.stringify(message)),
+    /** Reads messages in order until one matches. */
+    async until(type: string, matches: (m: any) => unknown = () => true) {
+      const timeout = AbortSignal.timeout(2000);
+      while (true) {
+        while (inbox.length) {
+          const message = inbox.shift();
+          if (message.type === type && matches(message)) return message;
+        }
+        await new Promise<void>((resolve, reject) => {
+          wake = resolve;
+          timeout.onabort = () => reject(new Error(`Timed out waiting for ${type}`));
+        });
+      }
+    },
+  };
+}
+
+/** Seats the named players in a new room; the first is the host. */
+async function lobby(...names: string[]) {
+  const clients = [];
+  let code = '';
+  for (const name of names) {
+    const client = await connect();
+    client.send(code ? { type: 'join', code: code.toLowerCase(), name } : { type: 'create', name });
+    const joined = await client.until('joined');
+    code = joined.code;
+    const { you } = await client.until('state');
+    clients.push({ ...client, id: you as string, token: joined.token as string });
+  }
+  return { code, clients };
+}
+
+test('players see their own hand and nothing else that is secret', async () => {
+  const { clients } = await lobby('Ann', 'Bo', 'Cy');
+  clients[0].send({ type: 'start' });
+  for (const client of clients) {
+    const state = await client.until('state', m => m.game);
+    assert.equal(state.game.deck, 9);
+    for (const p of state.game.players) {
+      assert.equal(p.cards, 2);
+      assert.equal(p.hand?.length, p.id === client.id ? 2 : undefined);
+    }
+    assert.ok(!clients.some(c => JSON.stringify(state).includes(c.token)));
+  }
+});
+
+test('a whole game can be played, then restarted', async () => {
+  const { clients } = await lobby('Ann', 'Bo');
+  clients[0].send({ type: 'start' });
+  let state = await clients[0].until('state', m => m.game);
+  while (state.game.phase.name !== 'over') {
+    const { phase, turn, players } = state.game;
+    const id = phase.name === 'lose' ? phase.player : turn;
+    const target = players.find((p: any) => p.id !== id).id;
+    const rich = players.find((p: any) => p.id === id).coins >= 7;
+    const move = phase.name === 'lose' ? { type: 'lose', card: 0 }
+      : { type: 'action', ...(rich ? { action: 'coup', target } : { action: 'income' }) };
+    clients.find(c => c.id === id)!.send({ type: 'move', move });
+    state = await clients[0].until('state');
+  }
+  clients[0].send({ type: 'start' });
+  assert.equal((await clients[0].until('state')).game.phase.name, 'action');
+});
+
+test('a token gets a player back into their seat', async () => {
+  const { code, clients: [ann, bo] } = await lobby('Ann', 'Bo');
+  ann.send({ type: 'start' });
+  const { game } = await bo.until('state', m => m.game);
+  bo.socket.close();
+  await ann.until('state', m => m.players.some((p: any) => !p.online));
+
+  const back = await connect();
+  back.send({ type: 'rejoin', code, token: 'wrong' });
+  assert.match((await back.until('error')).message, /no longer/);
+  back.send({ type: 'rejoin', code, token: bo.token });
+  const state = await back.until('state');
+  assert.equal(state.you, bo.id);
+  assert.deepEqual(state.game, game);
+
+  const tab = await connect();
+  tab.send({ type: 'rejoin', code, token: bo.token });
+  const [closeCode] = await once(back.socket, 'close');
+  assert.equal(closeCode, 4000);
+  assert.ok((await tab.until('state')).players.every((p: any) => p.online));
+});
+
+test('only the host can start and remove players', async () => {
+  const { code, clients: [ann, bo, cy] } = await lobby('Ann', 'Bo', 'Cy');
+  bo.send({ type: 'start' });
+  assert.match((await bo.until('error')).message, /Only the host/);
+  bo.send({ type: 'remove', player: cy.id });
+  assert.match((await bo.until('error')).message, /Only the host/);
+
+  ann.send({ type: 'start' });
+  await ann.until('state', m => m.game);
+  ann.send({ type: 'remove', player: cy.id });
+  await cy.until('left');
+  const state = await ann.until('state', m => m.players.length === 2);
+  const gone = state.game.players.find((p: any) => p.id === cy.id);
+  assert.deepEqual([gone.name, gone.cards], ['Cy', 0]);
+  cy.send({ type: 'rejoin', code, token: cy.token });
+  assert.match((await cy.until('error')).message, /no longer/);
+
+  ann.send({ type: 'leave' });
+  const last = await bo.until('state', m => m.players.length === 1);
+  assert.equal(last.host, bo.id);
+  assert.deepEqual(last.game.phase, { name: 'over', winner: bo.id });
+});
+
+test('another player hosts while the host is offline', async () => {
+  const { code, clients: [ann, bo] } = await lobby('Ann', 'Bo');
+  ann.socket.close();
+  await bo.until('state', m => m.host === bo.id);
+  const back = await connect();
+  back.send({ type: 'rejoin', code, token: ann.token });
+  await bo.until('state', m => m.host === ann.id);
+});
+
+test('bad requests get an error and change nothing', async () => {
+  const { code, clients: [ann] } = await lobby('Ann');
+  ann.send({ type: 'start' });
+  assert.match((await ann.until('error')).message, /2-6/);
+  ann.send({ type: 'move', move: { type: 'pass' } });
+  assert.match((await ann.until('error')).message, /not started/);
+  ann.socket.send('not json');
+  await ann.until('error');
+  ann.socket.send('null');
+  await ann.until('error');
+
+  const guest = await connect();
+  for (const [message, error] of [
+    [{ type: 'start' }, /Join a room/],
+    [{ type: 'join', code: 'AAAA', name: 'Bo' }, /not found/],
+    [{ type: 'join', code, name: '  ' }, /Enter a name/],
+    [{ type: 'join', code, name: 'ann' }, /taken/],
+  ] as const) {
+    guest.send(message);
+    assert.match((await guest.until('error')).message, error);
+  }
+});
+
+test('files outside public/ are not served', async () => {
+  for (const path of ['/..%2fpackage.json', '/%2e%2e/src/server.ts', '/..%5cpackage.json', '/missing.html']) {
+    assert.equal((await fetch(`http://localhost:${port}${path}`)).status, 404);
+  }
+});
