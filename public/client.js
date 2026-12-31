@@ -225,6 +225,7 @@ function home() {
     else connect(message);
   };
   show(h('div', { className: 'home' },
+    h('div', { className: 'cast' }, Object.keys(ROLES).map(icon)),
     title(),
     h('p', { className: 'lead' }, 'Lie about who you know. Be the last one with friends in high places.'),
     seat && button(`Return to room ${seat.code}`, () => connect(), { className: 'primary' }),
@@ -304,33 +305,51 @@ function roomPanel() {
 }
 
 const lobby = () => h('section', { className: 'lobby' },
-  h('p', {}, 'Room code'),
-  h('p', { className: 'code' }, state.code),
-  button('Share invite', share),
-  h('h2', {}, `Players (${state.players.length} of 6)`),
-  roster('Start game'),
+  h('div', { className: 'invite' },
+    h('p', {}, 'Room code'),
+    h('p', { className: 'code' }, state.code),
+    button('Share invite', share),
+  ),
+  h('div', {},
+    h('h2', {}, `Players (${state.players.length} of 6)`),
+    roster('Start game'),
+  ),
 );
+
+// Where each rival sits on wide screens, clockwise from your left.
+const SEATS = {
+  1: ['top'],
+  2: ['left', 'right'],
+  3: ['left', 'top', 'right'],
+  4: ['left', 'top-left', 'top-right', 'right'],
+  5: ['left', 'top-left', 'top', 'top-right', 'right'],
+};
 
 function table(g) {
   const me = g.players.find(p => p.id === state.you);
   const at = g.players.indexOf(me);
   const rivals = [...g.players.slice(at + 1), ...g.players.slice(0, Math.max(at, 0))]; // in turn order after you
   return [
-    h('section', { className: 'news' },
-      h('h2', {}, headline(g)),
-      waitingOn(g),
-      h('ol', { className: 'feed' }, feed.filter(line => line !== headline(g)).slice(0, 3).map(line => h('li', {}, line))),
+    h('div', { className: 'table' },
+      h('section', { className: 'news' },
+        h('h2', {}, headline(g)),
+        waitingOn(g),
+        h('ol', { className: 'feed' }, feed.filter(line => line !== headline(g)).slice(0, 3).map(line => h('li', {}, line))),
+      ),
+      h('section', { className: 'rivals', ariaLabel: 'Other players' }, rivals.map((p, i) => rival(g, p, SEATS[rivals.length]?.[i]))),
     ),
-    h('section', { className: 'rivals', ariaLabel: 'Other players' }, rivals.map(p => rival(g, p))),
-    h('section', { className: 'dock', ariaLabel: 'Your cards and moves' }, me && hand(g, me), controls(g, me)),
+    h('section', { className: 'dock', ariaLabel: 'Your cards and moves' },
+      me && h('div', {}, hand(g, me)),
+      h('div', {}, controls(g, me)),
+    ),
   ];
 }
 
-function rival(g, p) {
+function rival(g, p, seatName) {
   const seat = state.players.find(s => s.id === p.id);
   const thinking = g.phase.waiting?.includes(p.id) || g.phase.player === p.id;
   const status = !p.cards ? 'out' : !seat?.online ? 'offline' : thinking ? 'deciding' : '';
-  return h('article', { className: `rival ${p.cards ? '' : 'out'} ${g.turn === p.id && g.phase.name !== 'over' ? 'turn' : ''}` },
+  return h('article', { className: `rival seat-${seatName} ${p.cards ? '' : 'out'} ${g.turn === p.id && g.phase.name !== 'over' ? 'turn' : ''}` },
     h('span', { className: 'who' }, p.name),
     h('span', { className: 'tag' }, status),
     h('span', { className: 'pips' },
@@ -463,5 +482,7 @@ function help() {
 
 // An invite to a different room should not silently drop you back into your old one.
 const seat = saved.get();
-if (seat && (!invite() || invite() === seat.code)) connect();
-else home();
+if (seat && (!invite() || invite() === seat.code)) {
+  show(h('div', { className: 'home' }, title(), h('p', { className: 'lead' }, `Rejoining room ${seat.code}…`)));
+  connect();
+} else home();
