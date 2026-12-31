@@ -172,8 +172,11 @@ test('bad requests get an error and change nothing', async () => {
   }
 });
 
-test('files outside public/ are not served', async () => {
-  for (const path of ['/..%2fpackage.json', '/%2e%2e/src/server.ts', '/..%5cpackage.json', '/missing.html']) {
+test('files in public/ are served, and nothing outside it', async () => {
+  for (const path of ['/', '/client.js', '/assets/duke.svg']) {
+    assert.equal((await fetch(`http://localhost:${port}${path}`)).status, 200);
+  }
+  for (const path of ['/..%2fpackage.json', '/%2e%2e/src/server.ts', '/..%5cpackage.json', '/assets/..%2f..%2fpackage.json', '/missing.html']) {
     assert.equal((await fetch(`http://localhost:${port}${path}`)).status, 404);
   }
 });
