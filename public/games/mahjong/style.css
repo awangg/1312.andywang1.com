@@ -1,0 +1,129 @@
+/* Used with the shared style.css. Everything here starts with mj, so it can't clash with another game. */
+
+.mj, .mj-over, .mj-dialog { --felt: #2c7550; --felt-deep: #1f5a3c; --back: #2f6fb5; --back-edge: #1b457a; --red: #e02b20; --glow: #ffe08a; }
+.mj-tile { display: block; aspect-ratio: 3 / 4; user-select: none; }
+.mj-news b, .mj-plate b, .mj-over h2 b { color: var(--role, inherit); }
+
+/* The whole game fits the window, and the table takes what the rest leaves */
+#app:has(.mj) { gap: .25rem; max-width: none; height: 100dvh; padding-inline: clamp(.5rem, 1.5vw, 1.5rem); padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
+.mj { display: flex; flex: 1; flex-direction: column; gap: .5rem; min-height: 0; }
+.mj-room { display: grid; flex: 1; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) auto; gap: .25rem .375rem; min-height: 0; }
+
+/* Names, outside the table. The gray box is whoever's turn it is */
+.mj-plate { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: .5rem; padding: .125rem .75rem; border: 2px solid transparent; border-radius: .5rem; text-align: center; }
+.mj-plate b { overflow: hidden; max-width: 12rem; text-overflow: ellipsis; white-space: nowrap; }
+.mj-plate.turn { background: #c3ccd4; border-color: #66727d; }
+.mj-plate .tag { white-space: nowrap; }
+.mj-plate.turn .tag { color: #33424f; }
+.mj-plate.top { grid-area: 1 / 2; justify-self: center; }
+.mj-plate:is(.left, .right) { grid-row: 2; flex-direction: column; align-self: center; width: 7.5rem; padding-inline: .375rem; }
+.mj-plate:is(.left, .right) b { max-width: 100%; }
+.mj-plate.left { grid-column: 1; }
+.mj-plate.right { grid-column: 3; }
+@media (max-width: 64rem) { /* no room beside the table, so these read sideways */
+  .mj-plate:is(.left, .right) { flex-flow: row nowrap; width: auto; padding: .75rem .125rem; writing-mode: vertical-rl; }
+  .mj-plate.left { rotate: 180deg; }
+  .mj-plate:is(.left, .right) b { max-width: none; max-height: 10rem; }
+}
+
+/* The table. arrange() in client.js sets --u, the width of a wall tile, --thrown, the width of a discard, and --shift */
+.mj-board {
+  --set: max(1.15 * var(--u), 1.25rem);
+  position: relative;
+  grid-area: 2 / 2;
+  overflow: hidden;
+  border: .375rem solid #5f3c20;
+  border-radius: 1rem;
+  background: radial-gradient(var(--felt), var(--felt-deep));
+  transition: box-shadow .15s, filter .15s;
+}
+.mj-board.drop { filter: brightness(1.12); box-shadow: 0 0 0 .25rem var(--glow), 0 0 2rem .25rem var(--glow); }
+
+.mj-wall, .mj-pool { position: absolute; top: calc(50% + var(--shift)); left: 50%; }
+.mj-wall { display: flex; width: 0; height: 0; transform-origin: 0 0; }
+.mj-stack { flex: none; width: var(--u); height: calc(var(--u) * 4 / 3); margin-top: calc(var(--u) * -4 / 3); border: 1px solid var(--back-edge); border-radius: 12%; background: var(--back); }
+.mj-stack.n2 { background: #4b90da; box-shadow: 0 0 calc(var(--u) * .35) rgb(0 0 0 / .6); } /* one tile on another */
+.mj-stack.n0 { visibility: hidden; }
+
+.mj-pool .mj-tile { position: absolute; width: var(--thrown); margin: calc(var(--thrown) * -2 / 3) 0 0 calc(var(--thrown) / -2); }
+.mj-board .claimable { z-index: 2; border-radius: 10%; outline: 3px solid var(--red); box-shadow: 0 .25rem .75rem rgb(0 0 0 / .5); }
+.mj-pool .claimable { width: calc(var(--thrown) * 1.5); margin: calc(var(--thrown) * -1) 0 0 calc(var(--thrown) * -.75); }
+.mj-board .robbing { position: absolute; width: calc(var(--u) * 2.4); translate: -50% -50%; }
+.robbing.bottom { top: 70%; left: 50%; }
+.robbing.right { top: 50%; left: 68%; }
+.robbing.top { top: 30%; left: 50%; }
+.robbing.left { top: 50%; left: 32%; }
+
+/* Hands and sets, along each edge */
+.mj-row { position: absolute; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * .6); }
+.mj-row.top { inset: calc(var(--u) * .2) 0 auto; }
+.mj-row.bottom { inset: auto 0 calc(var(--u) * .2); }
+.mj-row:is(.left, .right) { top: calc(var(--u) * .4); bottom: calc(var(--u) * .4); flex-direction: column; }
+.mj-row.left { left: calc(var(--u) * .2); align-items: start; }
+.mj-row.right { right: calc(var(--u) * .2); align-items: end; }
+.mj-backs { display: flex; }
+.mj-backs i { width: calc(var(--u) * .9); height: calc(var(--u) * 1.2); border: 1px solid var(--back-edge); border-radius: 12%; background: var(--back); }
+.mj-row:is(.left, .right) .mj-backs { flex: 1; flex-direction: column; justify-content: center; }
+.mj-row:is(.left, .right) .mj-backs i { width: calc(var(--u) * 1.2); height: calc(var(--u) * .9); }
+.mj-melds { display: flex; gap: calc(var(--set) * .3); }
+.mj-row:is(.left, .right) .mj-melds { flex-direction: column; align-items: inherit; gap: calc(var(--set) * .15); }
+.mj-melds .mj-tile { width: var(--set); }
+.mj-meld { display: inline-flex; }
+
+.mj-info { position: absolute; top: .5rem; left: .5rem; display: flex; gap: .5rem; padding: .375rem .5rem; border-radius: .5rem; background: rgb(0 0 0 / .35); color: #fff; font-size: .8125rem; font-weight: 600; line-height: 1.2; text-align: center; }
+@media (orientation: portrait) { .mj-info { top: calc(var(--set) * 4 / 3 + 1rem); } } /* below the sets along the top */
+.mj-info figure { margin: 0; }
+.mj-info .mj-tile { width: clamp(1.5rem, calc(var(--u) * 1.5), 3rem); margin: 0 auto .125rem; }
+.mj-info > div { display: grid; align-self: center; gap: .375rem; white-space: nowrap; }
+.mj-dice { display: flex; justify-content: center; gap: .375rem; }
+.mj-die { display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); width: 1.5em; height: 1.5em; padding: .2em; border-radius: .25em; background: #fff; }
+.mj-die .on { margin: 8%; border-radius: 50%; background: #15181c; }
+.mj-die.chosen { outline: 2px solid var(--glow); outline-offset: 1px; }
+
+/* Between the table and your tiles */
+.mj-controls { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .75rem; min-height: 3.5rem; padding-top: .25rem; }
+.mj-controls .clock { inset: -2px 0 auto; }
+.mj-news { line-height: 1.25; }
+.mj-news h2 { font-size: 1.125rem; }
+.mj-news .hint { font-size: .875rem; }
+.mj-answers { display: flex; grid-column: 2; align-items: center; gap: .375rem; }
+.mj-answers button { min-width: 4rem; min-height: 3rem; padding-inline: .625rem; }
+.mj-answers [aria-pressed=true] { background: var(--text); border-color: var(--text); color: var(--on-fill); }
+.mj-answers .mj-wide { min-width: 8.5rem; font-size: 1.125rem; }
+.mj-answers kbd { padding: 0 .375rem; border: 1px solid currentColor; border-radius: .25rem; font: inherit; font-size: .8125rem; opacity: .85; }
+.mj-roll { display: grid; place-items: center; font-size: 1.5rem; }
+.mj-more { display: flex; grid-column: 3; justify-content: end; }
+
+/* Your tiles */
+.mj-tray { display: flex; align-items: center; gap: .5rem; container-type: inline-size; padding: .75rem .5rem .5rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--dock); }
+.mj-tray .mj-plate { flex: none; flex-direction: column; width: 5.5rem; padding-inline: .125rem; }
+.mj-hand { --w: min(4.25rem, (100cqw - 7rem) / 14 - 3px, 10.5dvh); position: relative; display: flex; flex: 1; justify-content: center; gap: 3px; min-width: 0; min-height: calc(var(--w) * 4 / 3); }
+.mj-mine { flex: none; width: var(--w); min-height: 0; padding: 0; border: 0; border-radius: 10%; background: none; cursor: grab; touch-action: none; transition: translate .12s; }
+.mj-mine .mj-tile { width: 100%; pointer-events: none; filter: drop-shadow(0 2px 1px rgb(0 0 0 / .3)); }
+.mj-mine:hover { translate: 0 -2px; }
+.mj-mine[aria-pressed=true] { translate: 0 -.5rem; outline: 3px solid var(--accent); }
+.mj-mine.lifted { opacity: 0; }
+.mj-ghost { position: fixed; z-index: 3; top: 0; left: 0; pointer-events: none; filter: drop-shadow(0 .75rem .5rem rgb(0 0 0 / .4)); }
+
+/* The end of a hand */
+.mj-over { display: grid; gap: 1.5rem; padding-block: .5rem 2rem; }
+.mj-over section { display: grid; align-content: start; gap: .75rem; min-width: 0; }
+.mj-over > div { display: grid; align-content: start; gap: 2rem; min-width: 0; }
+.mj-over > section .row h2 { font-size: 2rem; }
+.mj-won { display: flex; flex-wrap: wrap; gap: .5rem .75rem; padding: 1rem; border-radius: .75rem; background: var(--felt); }
+.mj-won .mj-tile { width: clamp(1.75rem, 3.2vw, 3rem); }
+.mj-won .last { border-radius: .25rem; outline: 3px solid var(--glow); outline-offset: 1px; }
+.mj-hus { display: flex; flex-wrap: wrap; gap: .5rem; }
+.mj-hus li { padding: .25rem .75rem; border-radius: .5rem; background: var(--raised); font-weight: 700; }
+.mj-scroll { overflow-x: auto; }
+.mj-scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.mj-scroll :is(th, td) { padding: .375rem .625rem; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+.mj-scroll th:first-child, .mj-pays :is(th, td):nth-child(4) { text-align: left; }
+.mj-scroll th { overflow-wrap: anywhere; }
+.mj-double { display: block; }
+.mj-scores tfoot :is(th, td) { border-top: 2px solid var(--text); border-bottom: 0; font-weight: 700; }
+.mj-scores .up { color: #176436; }
+.mj-scores .down { color: var(--danger); }
+@media (min-width: 64rem) { .mj-over { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 3rem; } }
+
+@media (prefers-reduced-motion: reduce) { .mj-mine, .mj-board { transition: none; } }
