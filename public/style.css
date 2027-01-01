@@ -175,7 +175,7 @@ button.pip .icon { width: 78%; } /* a guess */
 .answers button { flex: 0 1 var(--size); min-width: 0; height: var(--size); padding: .25rem; border-radius: 1.25rem; display: grid; place-content: center; justify-items: center; text-align: center; font-size: min(1rem, 4.25vw); }
 .answers .label { flex-direction: column; gap: 0; }
 .answers .choice .icon { width: 2.5rem; height: 2.5rem; }
-.choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: .375rem; }
 .choices > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .choice { padding: .375rem .625rem; display: grid; align-content: start; text-align: left; line-height: 1.25; }
 .choice .label { display: flex; align-items: center; gap: .375rem; overflow-wrap: anywhere; }
