@@ -11,7 +11,8 @@ function viewPhase(phase: Phase): ViewPhase {
 
 export const mahjong: Game<State, Move> = {
   maxPlayers: 4,
-  defaultTimer: 60,
+  turnTimer: { choices: [0, 30, 60, 120], default: 60 },
+  claimTimer: { choices: [5, 10, 15, 20], default: 10 },
   newGame: (players, previous) => newGame(players, previous),
   apply,
   timeOut,
