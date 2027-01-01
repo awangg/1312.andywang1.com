@@ -76,6 +76,4 @@ docker compose up -d --build
 
 This builds and starts the `games` service on port 3000. Set `PORT` to publish it on a different one.
 
-To put it on the internet, run it behind a reverse proxy that handles HTTPS and passes WebSocket upgrades through.
-
 Rooms are kept in memory, so restarting or updating the server ends any games in progress.
