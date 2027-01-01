@@ -1,6 +1,8 @@
-// What players see. The server decides everything; this file only draws its state and sends moves.
+// Putsch, as players see it. See shell.js for what a game provides.
 
-// Each role's picture is assets/<role>.svg.
+import { button, clock, h, move, nameOf, plain, playerColor, render, rich, roster, state, verb, who } from '../../shell.js';
+
+// Each role's picture is assets/<role>.svg, next to this file.
 const ROLES = {
   duke: { name: 'Duke', does: 'Takes 3 coins with Tax.', stops: 'Blocks foreign aid.' },
   assassin: { name: 'Assassin', does: 'Pays 3 coins to make someone lose a card.', stops: 'Blocks nothing.' },
@@ -19,138 +21,21 @@ const ACTIONS = {
   coup: { name: 'Putsch', note: "They lose a card, no stopping it", plan: 'launch a putsch against', cost: 7, targeted: true },
 };
 
-const $ = id => document.getElementById(id);
-const app = $('app');
-
-let ws;
-let state; // the latest view from the server
 let feed = []; // this turn's events, newest first
 let action; // an action waiting for a target
 let picked = new Set(); // cards selected in hand
 let guesses = JSON.parse(localStorage.getItem('guesses') ?? '{}'); // player id -> your guess for each hidden card
-let clockEnds = 0; // when this decision times out, by this device's clock
-let retry;
-let rejoining = false;
-let hiddenAt = 0;
-let toastTimer;
 
-/** Builds an element. Text is always inserted as text, so player names cannot inject HTML. */
-function h(tag, props, ...children) {
-  const element = Object.assign(document.createElement(tag), props);
-  element.append(...children.flat().filter(c => c || c === 0));
-  return element;
-}
+// Opened by tapping another player's hidden card.
+const guessDialog = h('dialog', {});
+guessDialog.setAttribute('closedby', 'any'); // a tap outside closes it
+document.body.append(guessDialog);
 
-const button = (label, onclick, props) => h('button', { type: 'button', onclick, ...props }, label);
+const icon = name => h('img', { className: 'icon', src: `games/coup/assets/${name}.svg`, alt: '' });
 
-const icon = name => h('img', { className: 'icon', src: `assets/${name}.svg`, alt: '' });
-
-// --- Connection ---
-
-const saved = {
-  get: () => JSON.parse(localStorage.getItem('seat') ?? 'null'),
-  set: seat => localStorage.setItem('seat', JSON.stringify(seat)),
-  clear: () => localStorage.removeItem('seat'),
-};
-
-const invite = () => location.hash.slice(1).toUpperCase();
-
-function connect(first) {
-  clearTimeout(retry);
-  const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-  ws?.close();
-  ws = socket;
-
-  socket.onopen = () => {
-    $('offline').hidden = true;
-    app.inert = false;
-    rejoining = !first && !!saved.get();
-    if (first) send(first);
-    else if (rejoining) send({ type: 'rejoin', ...saved.get() });
-  };
-  socket.onmessage = event => {
-    if (socket === ws) receive(JSON.parse(event.data));
-  };
-  socket.onclose = event => {
-    if (socket !== ws) return; // already replaced
-    if (event.code === 4000) return elsewhere();
-    $('offline').hidden = false;
-    retry = setTimeout(connect, 1500);
-  };
-}
-
-function send(message, wait = true) {
-  if (ws?.readyState !== WebSocket.OPEN) return;
-  app.inert = wait; // until the server answers, so a double tap can't send twice
-  ws.send(JSON.stringify(message));
-}
-
-const move = m => send({ type: 'move', move: m });
-
-function receive(message) {
-  app.inert = false;
-  switch (message.type) {
-    case 'joined':
-      rejoining = false;
-      saved.set({ code: message.code, token: message.token });
-      history.replaceState(null, '', `#${message.code}`);
-      break;
-    case 'state':
-      update(message);
-      break;
-    case 'left':
-      forget();
-      home();
-      break;
-    case 'error':
-      toast(message.message);
-      if (rejoining) { // the seat or room no longer exists
-        rejoining = false;
-        forget();
-        home();
-      }
-  }
-}
-
-function forget() {
-  $('room').close();
-  setGuesses({});
-  saved.clear();
-  state = undefined;
-  history.replaceState(null, '', location.pathname);
-}
-
-function toast(text) {
-  $('toast').textContent = text;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($('toast').textContent = ''), 4000);
-}
-
-// Phones drop sockets silently while asleep, so start fresh after a long absence.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenAt = Date.now();
-  else if (state && (ws.readyState !== WebSocket.OPEN || Date.now() - hiddenAt > 30_000)) connect();
-});
-
-// --- State ---
-
-const nameOf = (id, g = state.game) =>
-  id === state.you ? 'You' : (g?.players ?? state.players).find(p => p.id === id)?.name ?? 'Someone';
-
-// Event lines are lists of plain text and { text, id | role } parts, so names and roles can be colored.
-const who = (id, text = nameOf(id)) => ({ id, text });
 const the = role => ({ role, text: ROLES[role].name });
-const verb = (id, plural, singular) => [who(id), ` ${id === state.you ? plural : singular}`];
-const plain = line => line.map(part => part.text ?? part).join('');
-const rich = line => line.map(part => part.text ? h('b', { className: part.role ?? playerColor(part.id) }, part.text) : part);
-const playerColor = id => `player-${state.game.players.findIndex(p => p.id === id)}`;
 
-const inGame = () => state.game && state.game.phase.name !== 'over';
-
-function update(next) {
-  const before = state;
-  state = next;
-  clockEnds = Date.now() + (next.clock?.left ?? 0);
+function update(before, next) {
   const [old, g] = [before?.game, next.game];
   const restarted = old?.phase.name === 'over' && g?.phase.name !== 'over';
   if (restarted) setGuesses({});
@@ -164,7 +49,6 @@ function update(next) {
     action = undefined;
     picked = new Set();
   }
-  render();
 }
 
 // --- Guesses: private notes on hidden cards, never sent to the server ---
@@ -172,7 +56,7 @@ function update(next) {
 function setGuesses(next) {
   guesses = next;
   localStorage.setItem('guesses', JSON.stringify(guesses));
-  $('guess').close();
+  guessDialog.close();
 }
 
 /** Drops guesses about cards that have since been lost, or shown and swapped. */
@@ -204,15 +88,15 @@ function guessPanel(p, slot) {
     render();
   };
   const current = guesses[p.id]?.[slot];
-  $('guess').replaceChildren(
+  guessDialog.replaceChildren(
     h('h2', {}, `What is ${p.name} hiding?`),
     h('p', { className: 'hint' }, 'Only you can see your guess.'),
     h('div', { className: 'guesses' }, Object.keys(ROLES).map(role =>
       button([icon(role), ROLES[role].name], () => choose(role), { className: `card ${role}`, ariaPressed: String(role === current) }))),
     ...(current ? [button('Clear guess', () => choose(null))] : []),
-    button('Cancel', () => $('guess').close(), { className: 'quiet' }),
+    button('Cancel', () => guessDialog.close(), { className: 'quiet' }),
   );
-  $('guess').showModal();
+  guessDialog.showModal();
 }
 
 /** How a challenge just ended, if one did: who lost it, and whose claim to which role was challenged. */
@@ -285,134 +169,6 @@ function headline(g) {
   return [...verb(turn, 'want', 'wants'), ` to ${plan}`, ...target, ...(role ? [', claiming the ', the(role)] : [])];
 }
 
-// --- Screens ---
-
-function show(...children) {
-  const focused = document.activeElement.id;
-  app.replaceChildren(...children.flat().filter(Boolean));
-  if (focused) $(focused)?.focus(); // so arrow keys keep moving the timer slider
-}
-
-const title = () => h('h1', {}, 'Putsch');
-
-function home() {
-  const seat = saved.get();
-  const name = h('input', { id: 'name', maxLength: 20, autocomplete: 'nickname', required: true, value: localStorage.getItem('name') ?? '' });
-  const code = h('input', { id: 'code', maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, value: invite() });
-  const enter = type => {
-    if (!name.reportValidity()) return;
-    localStorage.setItem('name', name.value.trim());
-    const message = { type, name: name.value, code: code.value };
-    if (ws?.readyState === WebSocket.OPEN) send(message);
-    else connect(message);
-  };
-  show(h('div', { className: 'home' },
-    title(),
-    h('p', { className: 'lead' }, 'Lie about who you know. Be the last one with friends in high places.'),
-    seat && button(`Return to room ${seat.code}`, () => connect(), { className: 'primary' }),
-    h('form', { onsubmit: e => { e.preventDefault(); enter('join'); } },
-      h('label', { htmlFor: 'name' }, 'Your name'), name,
-      h('label', { htmlFor: 'code' }, 'Room code'),
-      h('div', { className: 'row' }, code, h('button', { className: 'primary' }, 'Join')),
-    ),
-    button('Start a new room', () => enter('create')),
-    button('How to play', help, { className: 'quiet' }),
-  ));
-}
-
-function elsewhere() {
-  show(h('div', { className: 'home' }, title(),
-    h('p', { className: 'lead' }, 'This game is open in another tab.'),
-    button('Play here instead', () => connect(), { className: 'primary' })));
-}
-
-function render() {
-  const { game } = state;
-  show(topBar(), game ? table(game) : lobby());
-  if ($('room').open) roomPanel();
-  $('live').textContent = game ? plain(headline(game)) : `${state.players.length} in the room`;
-}
-
-const topBar = () => h('header', {},
-  h('strong', {}, 'Putsch'),
-  button(`Room ${state.code}`, () => { roomPanel(); $('room').showModal(); }, { className: 'quiet' }),
-  button('Rules', help, { className: 'quiet' }),
-  button('Leave', () => {
-    if (!inGame() || confirm('Leave the game? You will give up your cards.')) send({ type: 'leave' });
-  }, { className: 'quiet' }),
-);
-
-async function share() {
-  const link = { title: 'Putsch', url: location.href };
-  try {
-    if (navigator.share) await navigator.share(link);
-    else {
-      await navigator.clipboard.writeText(link.url);
-      toast('Invite link copied');
-    }
-  } catch (error) {
-    if (error.name !== 'AbortError') toast(`Share this code: ${state.code}`);
-  }
-}
-
-const canRemove = id => state.host === state.you && id !== state.you && state.players.some(p => p.id === id);
-const removeButton = (id, name) => canRemove(id) && button('Remove', () => {
-  if (confirm(`Remove ${name} from the room?`)) send({ type: 'remove', player: id });
-}, { className: 'quiet small', ariaLabel: `Remove ${name}` });
-
-/** A slider for the host: off, then 10 to 30 seconds. Everyone else just sees the setting. */
-function timerSetting(hosting) {
-  const text = seconds => seconds ? `${seconds}s` : 'Off';
-  const value = h('b', {}, text(state.timer));
-  const seconds = e => e.target.value < 10 ? 0 : Number(e.target.value);
-  return h('label', { className: 'timer' }, 'Turn timer',
-    hosting && h('input', {
-      id: 'timer', type: 'range', min: 5, max: 30, step: 5, value: state.timer || 5, // the lowest stop is off
-      oninput: e => { value.textContent = e.target.ariaValueText = text(seconds(e)); },
-      onchange: e => send({ type: 'timer', seconds: seconds(e) }, false),
-      ariaValueText: text(state.timer),
-    }),
-    value);
-}
-
-/** Who is in the room, and the host's start button if a label is given. */
-function roster(startLabel) {
-  const { players, host, you } = state;
-  const hosting = host === you;
-  return [
-    h('ul', { className: 'roster' }, players.map(p => h('li', {},
-      h('span', { className: 'who' }, p.name),
-      h('span', { className: 'tag' }, [p.id === you && 'you', p.id === host && 'host', !p.online && 'offline'].filter(Boolean).join(', ')),
-      removeButton(p.id, p.name),
-    ))),
-    startLabel && timerSetting(hosting),
-    startLabel && (hosting
-      ? button(players.length < 2 ? 'Waiting for another player' : startLabel, () => send({ type: 'start' }), { className: 'primary', disabled: players.length < 2 })
-      : h('p', { className: 'hint' }, `Waiting for ${nameOf(host, null)} to start`)),
-  ];
-}
-
-function roomPanel() {
-  $('room').replaceChildren(
-    h('h2', {}, `Room ${state.code}`),
-    ...roster().flat().filter(Boolean),
-    button('Share invite', share),
-    button('Close', () => $('room').close(), { className: 'primary' }),
-  );
-}
-
-const lobby = () => h('section', { className: 'lobby' },
-  h('div', { className: 'invite' },
-    h('p', {}, 'Room code'),
-    h('p', { className: 'code' }, state.code),
-    button('Share invite', share),
-  ),
-  h('div', {},
-    h('h2', {}, `Players (${state.players.length} of 6)`),
-    roster('Start game'),
-  ),
-);
-
 // Where everyone sits on wide screens: you, then your rivals clockwise. Only full tables seat you below the log.
 const SEATS = {
   2: ['left', 'right'],
@@ -421,16 +177,6 @@ const SEATS = {
   5: ['bottom', 'left', 'top-left', 'top-right', 'right'],
   6: ['bottom', 'left', 'top-left', 'top', 'top-right', 'right'],
 };
-
-/** A bar that shrinks as time runs out. Redrawing it picks up where it was. */
-function clock() {
-  if (!state.clock) return;
-  const { total } = state.clock;
-  const bar = h('span', { className: 'clock', ariaHidden: 'true' });
-  bar.style.setProperty('--total', `${total}ms`);
-  bar.style.setProperty('--gone', `${total - (clockEnds - Date.now())}ms`);
-  return bar;
-}
 
 function table(g) {
   const me = g.players.find(p => p.id === state.you);
@@ -478,7 +224,7 @@ function rival(g, p, seatName) {
 /** Your own place at the table. Only for show on wide screens: the panel below has the same cards, with names. */
 function mySeat(g, me, seatName) {
   const card = (role, lost) => h('span', { className: `pip ${role} ${lost}` }, icon(role));
-  return h('div', { className: `me seat-${seatName} ${g.turn === me.id && inGame() ? 'turn' : ''}`, ariaHidden: 'true' },
+  return h('div', { className: `me seat-${seatName} ${g.turn === me.id && g.phase.name !== 'over' ? 'turn' : ''}`, ariaHidden: 'true' },
     h('span', { className: `who ${playerColor(me.id)}` }, me.cards ? 'You' : h('s', {}, 'You')),
     h('span', { className: 'pips' }, me.hand.map(role => card(role, '')), me.lost.map(role => card(role, 'lost'))),
     coinPile(me.coins),
@@ -490,7 +236,7 @@ const coinText = n => `${n} ${n === 1 ? 'coin' : 'coins'}`;
 /** Phones show the count as text; larger screens show coins, with every five as a stack (see style.css). */
 const coinPile = n => h('span', { className: `coins ${n ? '' : 'none'}` },
   h('span', { className: 'pile' }, [...Array(Math.floor(n / 5)).fill('stack'), ...Array(n % 5).fill('coin')].map(name =>
-    h('img', { className: name, src: `assets/${name}.svg`, alt: '' }))),
+    h('img', { className: name, src: `games/coup/assets/${name}.svg`, alt: '' }))),
   h('span', { className: 'count' }, coinText(n)),
 );
 
@@ -598,7 +344,7 @@ const targets = (g, me) => [
 
 function help() {
   const rule = text => h('li', {}, text);
-  $('help').replaceChildren(
+  return [
     h('h2', {}, 'How to play'),
     h('ul', {},
       rule('Everyone starts with 2 hidden cards and 2 coins. Run out of cards and you are out; the last player left wins.'),
@@ -613,14 +359,19 @@ function help() {
     h('h2', {}, 'Roles'),
     h('p', {}, 'There are three of each.'),
     h('dl', {}, Object.entries(ROLES).map(([id, r]) => h('div', { className: id }, h('dt', {}, icon(id), r.name), h('dd', {}, `${r.does} ${r.stops}`)))),
-    button('Close', () => $('help').close(), { className: 'primary' }),
-  );
-  $('help').showModal();
+  ];
 }
 
-// An invite to a different room should not silently drop you back into your old one.
-const seat = saved.get();
-if (seat && (!invite() || invite() === seat.code)) {
-  show(h('div', { className: 'home' }, title(), h('p', { className: 'lead' }, `Rejoining room ${seat.code}…`)));
-  connect();
-} else home();
+export default {
+  title: 'Putsch',
+  tagline: 'Lie about who you know. Be the last one with friends in high places.',
+  minPlayers: 2,
+  maxPlayers: 6,
+  leaveWarning: 'You will give up your cards.',
+  isOver: g => g.phase.name === 'over',
+  update,
+  reset: () => setGuesses({}),
+  headline,
+  table,
+  help,
+};

@@ -7,6 +7,7 @@
   <title>Putsch</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="games/coup/style.css">
 </head>
 <body>
   <p id="offline" role="status" hidden>Connection lost. Reconnecting…</p>
@@ -15,8 +16,7 @@
   <p id="live" class="sr-only" aria-live="polite"></p>
   <dialog id="room"></dialog>
   <dialog id="help"></dialog>
-  <dialog id="guess" closedby="any"></dialog>
   <noscript>Putsch needs JavaScript.</noscript>
-  <script type="module" src="client.js"></script>
+  <script type="module" src="shell.js"></script>
 </body>
 </html>
