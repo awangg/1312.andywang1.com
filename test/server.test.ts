@@ -229,17 +229,20 @@ test('the clock decides for players who take too long', async () => {
 
 test('the host can change the timer or turn it off before a game', async () => {
   const { clients: [ann, bo] } = await lobby('Ann', 'Bo');
-  bo.send({ type: 'timer', seconds: 0 });
+  bo.send({ type: 'turnTimer', seconds: 0 });
   assert.match((await bo.until('error')).message, /Only the host/);
-  ann.send({ type: 'timer', seconds: 1 });
-  assert.match((await ann.until('error')).message, /Choose a time/);
-  ann.send({ type: 'timer', seconds: 10 });
-  await ann.until('state', m => m.timer === 10);
-  ann.send({ type: 'timer', seconds: 0 });
-  await ann.until('state', m => m.timer === 0);
+  for (const [type, seconds] of [['turnTimer', 60], ['turnTimer', '10'], ['claimTimer', 10]]) { // Coup has no claim timer
+    ann.send({ type, seconds });
+    assert.match((await ann.until('error')).message, /Choose a time/);
+  }
+  ann.send({ type: 'turnTimer', seconds: 10 });
+  const { turnTimer, claimTimer } = await ann.until('state', m => m.turnTimer.seconds === 10);
+  assert.deepEqual([turnTimer.choices, claimTimer], [[0, 10, 15, 20, 25, 30], undefined]);
+  ann.send({ type: 'turnTimer', seconds: 0 });
+  await ann.until('state', m => m.turnTimer.seconds === 0);
   ann.send({ type: 'start' });
   assert.equal((await ann.until('state', m => m.game)).clock, undefined);
-  ann.send({ type: 'timer', seconds: 10 });
+  ann.send({ type: 'turnTimer', seconds: 10 });
   assert.match((await ann.until('error')).message, /already started/);
 });
 
@@ -247,7 +250,8 @@ test('the host can change the timer or turn it off before a game', async () => {
 interface Tally { round: number; everyone: string[]; phase: 'turn' | 'claims' | 'over' }
 const tally: Game<Tally, { phase: Tally['phase'] }> = {
   maxPlayers: 4,
-  defaultTimer: 60,
+  turnTimer: { choices: [0, 60, 120], default: 60 },
+  claimTimer: { choices: [5, 10], default: 10 },
   newGame: (players, previous) => ({
     round: (previous?.round ?? 0) + 1,
     everyone: [...new Set([...(previous?.everyone ?? []), ...players])],
@@ -281,10 +285,10 @@ test('claims have their own timer, even with the turn timer off', async () => {
       ann.send({ type: 'claimTimer', seconds });
       assert.match((await ann.until('error')).message, /Choose a time/);
     }
-    ann.send({ type: 'timer', seconds: 0 });
-    assert.equal((await ann.until('state', m => m.timer === 0)).claimTimer, 10);
+    ann.send({ type: 'turnTimer', seconds: 0 });
+    assert.deepEqual((await ann.until('state', m => m.turnTimer.seconds === 0)).claimTimer, { choices: [5, 10], seconds: 10 });
     ann.send({ type: 'claimTimer', seconds: 5 });
-    await ann.until('state', m => m.claimTimer === 5);
+    await ann.until('state', m => m.claimTimer.seconds === 5);
 
     ann.send({ type: 'start' });
     assert.equal((await ann.until('state', m => m.game)).clock, undefined);
@@ -300,14 +304,19 @@ test('claims have their own timer, even with the turn timer off', async () => {
   }
 });
 
-test('picking a game sets its usual turn timer', async () => {
+test('each game brings its own timers', async () => {
   const { clients: [ann] } = await tallyRoom('Ann');
-  ann.send({ type: 'timer', seconds: 120 });
-  await ann.until('state', m => m.timer === 120);
+  const timers = ({ turnTimer, claimTimer }: any) => [turnTimer?.seconds, claimTimer?.seconds];
+  ann.send({ type: 'turnTimer', seconds: 120 });
+  assert.deepEqual(timers(await ann.until('state')), [120, 10]);
   ann.send({ type: 'pick', game: 'coup' });
-  assert.equal((await ann.until('state')).timer, 20);
+  assert.deepEqual(timers(await ann.until('state')), [20, undefined]);
   ann.send({ type: 'pick', game: 'tally' });
-  assert.equal((await ann.until('state')).timer, 60);
+  assert.deepEqual(timers(await ann.until('state')), [60, 10]);
+  ann.send({ type: 'pick', game: null });
+  assert.deepEqual(timers(await ann.until('state')), [undefined, undefined]);
+  ann.send({ type: 'turnTimer', seconds: 60 });
+  assert.match((await ann.until('error')).message, /Choose a game first/);
 });
 
 test('a new game follows on from the last, and still knows who left', async () => {

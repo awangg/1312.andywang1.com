@@ -8,7 +8,6 @@
 //   largeScreen               true if it can't be played on a phone
 //   phone(game)               the elements phones get instead of the table, if largeScreen
 //   comingSoon                true to list it without letting anyone choose it; it then needs nothing below
-//   claims                    true if the game uses the claim timer, so the host can set it
 //   leaveWarning              what leaving mid-game costs you
 //   isOver(game)
 //   update(before, next)      called before each draw, when `state` is already `next`; `before` may be undefined
@@ -23,9 +22,6 @@ const app = $('app');
 
 const SITE = '1312';
 const GAMES = ['coup', 'mahjong']; // folders in public/games/, in the order the picker lists them
-// The stops on the host's timer sliders, in seconds, matching the server's. 0 is off.
-const TIMERS = [0, 10, 15, 20, 25, 30, 60, 120];
-const CLAIM_TIMERS = [5, 10, 15, 20];
 // Phones are narrow upright and short on their side. The width matches the tablet layout in style.css.
 const largeScreen = matchMedia('(min-width: 44rem) and (min-height: 30rem)');
 
@@ -241,17 +237,19 @@ const removeButton = (id, name) => canRemove(id) && button('Remove', () => {
   if (confirm(`Remove ${name} from the room?`)) send({ type: 'remove', player: id });
 }, { className: 'quiet small', ariaLabel: `Remove ${name}` });
 
-/** A slider for the host, with a stop for each choice. Everyone else just sees the setting. */
-function timerSetting(hosting, label, type, choices) {
+/** A slider for the host, with a stop for each of the game's choices. Everyone else just sees the setting. */
+function timerSetting(hosting, label, type) {
+  if (!state[type]) return; // not every game has a claim timer
+  const { choices, seconds: current } = state[type];
   const text = seconds => seconds ? `${seconds}s` : 'Off';
-  const value = h('b', {}, text(state[type]));
+  const value = h('b', {}, text(current));
   const seconds = e => choices[e.target.value];
   return h('label', { className: 'timer' }, label,
     hosting && h('input', {
-      id: type, type: 'range', min: 0, max: choices.length - 1, value: choices.indexOf(state[type]),
+      id: type, type: 'range', min: 0, max: choices.length - 1, value: choices.indexOf(current),
       oninput: e => { value.textContent = e.target.ariaValueText = text(seconds(e)); },
       onchange: e => send({ type, seconds: seconds(e) }, false),
-      ariaValueText: text(state[type]),
+      ariaValueText: text(current),
     }),
     value);
 }
@@ -267,8 +265,8 @@ export function roster(startLabel) {
       h('span', { className: 'tag' }, [p.id === you && 'you', p.id === host && 'host', !p.online && 'offline'].filter(Boolean).join(', ')),
       removeButton(p.id, p.name),
     ))),
-    startLabel && timerSetting(hosting, 'Turn timer', 'timer', TIMERS),
-    startLabel && game.claims && timerSetting(hosting, 'Claim timer', 'claimTimer', CLAIM_TIMERS),
+    startLabel && timerSetting(hosting, 'Turn timer', 'turnTimer'),
+    startLabel && timerSetting(hosting, 'Claim timer', 'claimTimer'),
     startLabel && (hosting
       ? button(missing > 0 ? `Waiting for ${missing === 1 ? 'another player' : `${missing} more players`}` : startLabel, () => send({ type: 'start' }), { className: 'primary', disabled: missing > 0 })
       : h('p', { className: 'hint' }, `Waiting for ${nameOf(host, null)} to start`)),
