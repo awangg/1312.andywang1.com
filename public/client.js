@@ -11,11 +11,11 @@ const ROLES = {
 
 const ACTIONS = {
   income: { name: 'Income', note: '+1 coin', plan: 'take income' },
-  foreignAid: { name: 'Foreign Aid', note: '+2 coins', plan: 'take foreign aid', blockedBy: ['duke'] },
-  tax: { name: 'Tax', note: '+3 coins', plan: 'collect tax', role: 'duke' },
-  steal: { name: 'Steal', note: 'Take 2 coins', plan: 'steal from', role: 'captain', targeted: true, blockedBy: ['captain', 'ambassador'] },
-  exchange: { name: 'Exchange', note: 'Draw 2, return 2', plan: 'exchange cards', role: 'ambassador' },
-  assassinate: { name: 'Assassinate', note: 'They lose a card', plan: 'assassinate', role: 'assassin', cost: 3, targeted: true, blockedBy: ['contessa'] },
+  foreignAid: { name: 'Foreign Aid', note: '+2 coins', plan: 'take foreign aid', doing: 'taking foreign aid', blockedBy: ['duke'] },
+  tax: { name: 'Tax', note: '+3 coins', plan: 'collect tax', doing: 'collecting tax', role: 'duke' },
+  steal: { name: 'Steal', note: 'Take 2 coins', plan: 'steal from', doing: 'stealing from', role: 'captain', targeted: true, blockedBy: ['captain', 'ambassador'] },
+  exchange: { name: 'Exchange', note: 'Draw 2, return 2', plan: 'exchange cards', doing: 'exchanging cards', role: 'ambassador' },
+  assassinate: { name: 'Assassinate', note: 'They lose a card', plan: 'assassinate', doing: 'assassinating', role: 'assassin', cost: 3, targeted: true, blockedBy: ['contessa'] },
   coup: { name: 'Putsch', note: "They lose a card, no stopping it", plan: 'launch a putsch against', cost: 7, targeted: true },
 };
 
@@ -259,6 +259,16 @@ function describe(old, g, seatsBefore) {
   return lines;
 }
 
+/** The decision in front of you, as a question: "Block Bo from stealing from you?" */
+function question({ phase, pending, turn }) {
+  if (pending.block) return ['Challenge ', who(pending.block.by), ' blocking as the ', the(pending.block.role), '?'];
+  const { doing, role } = ACTIONS[pending.action];
+  const target = pending.target ? [' ', who(pending.target, pending.target === state.you ? 'you' : undefined)] : [];
+  return phase.name === 'block'
+    ? ['Block ', who(turn), ` from ${doing}`, ...target, '?']
+    : ['Challenge ', who(turn), ` ${doing}`, ...target, ' as the ', the(role), '?'];
+}
+
 function headline(g) {
   const { phase, pending, turn } = g;
   if (phase.name === 'over') return [...verb(phase.winner, 'win', 'wins'), '!'];
@@ -495,12 +505,12 @@ function controls(g, me) {
 
   if (phase.waiting?.includes(me.id)) {
     const blocking = phase.name === 'block';
-    return h('div', { className: 'answers' },
+    return [h('p', { className: 'question' }, rich(question(g))), h('div', { className: 'answers' },
       blocking
-        ? ACTIONS[pending.action].blockedBy.map(role => choice(`Block as ${ROLES[role].name}`, role, me, () => move({ type: 'block', role })))
+        ? ACTIONS[pending.action].blockedBy.map(role => choice(['Block as', h('span', {}, ROLES[role].name)], role, me, () => move({ type: 'block', role })))
         : button('Challenge', () => move({ type: 'challenge' }), { className: 'danger' }),
       button(blocking ? "Don't block" : 'Let it pass', () => move({ type: 'pass' })),
-    );
+    )];
   }
   return phase.waiting
     ? h('p', { className: 'idle' }, 'Waiting for the others', h('span', { className: 'dots', ariaHidden: 'true' }, [1, 2, 3].map(() => h('span', {}, '.'))))
