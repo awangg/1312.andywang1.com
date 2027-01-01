@@ -415,9 +415,9 @@ function table(g) {
 function rival(g, p, seatName) {
   const seat = state.players.find(s => s.id === p.id);
   const thinking = g.phase.waiting?.includes(p.id) || g.phase.player === p.id;
-  const status = !p.cards ? 'out' : !seat?.online ? 'offline' : thinking ? 'deciding' : '';
+  const status = !p.cards ? '' : !seat?.online ? 'offline' : thinking ? 'deciding' : '';
   return h('article', { className: `rival seat-${seatName} ${p.cards ? '' : 'out'} ${g.turn === p.id && g.phase.name !== 'over' ? 'turn' : ''}` },
-    h('span', { className: `who ${playerColor(p.id)}` }, p.name),
+    h('span', { className: `who ${playerColor(p.id)}` }, p.cards ? p.name : h('s', { title: 'Out' }, p.name)),
     h('span', { className: 'tag' }, status),
     h('span', { className: 'pips' },
       Array.from({ length: p.cards }, (_, i) => {

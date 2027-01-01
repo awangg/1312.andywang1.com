@@ -170,6 +170,7 @@ button.pip .icon { width: 78%; } /* a guess */
 
 @media (min-width: 44rem) {
   #app { max-width: 80rem; padding-inline: 2rem; }
+  #app:has(.table) { height: 100dvh; } /* the whole game fits the window; the table takes what the rest leaves */
 
   .home { gap: clamp(1rem, 2.5dvh, 2rem); width: min(100%, 44rem); margin: auto; text-align: center; font-size: 1.25rem; }
   .home h1 { font-size: clamp(5rem, 14vw, 10rem); }
@@ -186,17 +187,23 @@ button.pip .icon { width: 78%; } /* a guess */
   .table {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    container-type: size; /* takes the height that is left, and the cards size themselves from it */
     flex: 1;
+    min-height: 19rem;
     align-items: center;
-    align-content: space-evenly;
     gap: 1rem;
     padding: 1.25rem;
-    border: .5rem solid var(--line);
+    --tan: #ecd5b3;
+    border: .75rem solid #5f3c20;
     border-radius: 5rem;
-    background: var(--dock);
+    background: #96663c;
   }
-  .news { grid-area: 2 / 2; text-align: center; }
-  .table .rivals { --pip: clamp(4rem, 10dvh, 6rem); display: contents; }
+  .news { grid-area: 2 / 2; align-self: center; max-height: 100%; overflow: hidden; padding: .75rem 1rem; border-radius: .75rem; background: var(--tan); text-align: center; }
+  .news .feed { color: #4d3520; }
+  .news .feed li + li { border-color: #c9a67a; }
+  .news .contessa { --role: #943f06; } /* a touch darker, to read on tan */
+  .table .rivals { --seat: 5.75rem; --pip: clamp(2.5rem, min((50cqh - var(--seat)) / 1.3, 14cqw), 13rem); display: contents; } /* --seat: height of a name, coins and gaps */
   .seat-left { grid-area: 2 / 1; }
   .seat-top-left { grid-area: 1 / 1; }
   .seat-top { grid-area: 1 / 2; }
@@ -204,13 +211,15 @@ button.pip .icon { width: 78%; } /* a guess */
   .seat-right { grid-area: 2 / 3; }
 
   .rival, .rival.out { display: grid; grid-template-columns: auto auto; justify-content: center; gap: .375rem .5rem; padding: .5rem; background: none; border-color: transparent; }
-  .rival.turn { background: var(--raised); border-color: var(--accent); }
+  .rival.turn { background: #b5875a; border-color: var(--tan); }
   .rival .pips { grid-row: 2; grid-column: 1 / -1; justify-content: center; }
   .rival .coins { grid-row: 3; grid-column: 1 / -1; text-align: center; }
-  .rival .who { grid-column: 1; text-align: right; }
-  .rival .tag { margin: 0; }
+  .rival .who { grid-column: 1; justify-self: end; max-width: 100%; }
+  .rival .who, .rival .tag, .rival .count { padding: 0 .625rem; border-radius: .375rem; background: var(--tan); } /* name plates, readable on the wood */
+  .rival .tag { color: #4d3520; }
+  .rival .tag { margin: 0; place-self: center start; }
   .rival .tag:empty { display: none; }
-  .rival .who:has(+ .tag:empty) { grid-column: 1 / -1; text-align: center; }
+  .rival .who:has(+ .tag:empty) { grid-column: 1 / -1; justify-self: center; }
   button.pip .icon { position: absolute; top: 6%; left: 6%; width: 58%; opacity: .75; } /* pencilled in the corner */
   .pip, button.pip { height: calc(var(--pip) * 1.3); border: 2px solid var(--raised); box-shadow: 0 0 0 1px var(--line); }
   .pip.lost { box-shadow: 0 0 0 2px var(--role); }
@@ -225,8 +234,37 @@ button.pip .icon { width: 78%; } /* a guess */
 
   .dock { grid-template-columns: 18rem minmax(0, 1fr); align-items: start; gap: 1.25rem; border: 1px solid var(--line); border-bottom: 0; border-radius: 1rem 1rem 0 0; margin: 0; }
   .dock > :only-child { grid-column: 1 / -1; }
-  .choices { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+  .dock:has(.hand > :nth-child(3)) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } /* an exchange: up to four cards in a row */
+  .hand:has(> :nth-child(3)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hand .icon { max-width: 100%; }
+  .choices { grid-template-columns: repeat(auto-fit, minmax(max(10rem, 30%), 1fr)); } /* three across at most */
   .choices > :last-child:nth-child(odd):not(.putsch) { grid-column: auto; }
+}
+
+/* Short windows: a more compact button panel, so the table still fits */
+@media (min-width: 44rem) and (max-height: 47.99rem) {
+  .dock { padding-block: .5rem; }
+  .choices { gap: .375rem; }
+  .choice { min-height: 0; padding-block: .25rem; }
+  .choice .icon { width: 1.25rem; height: 1.25rem; }
+  .choices > .putsch { min-height: 2.75rem; }
+  .putsch .label { font-size: 1.125rem; }
+}
+
+/* Large windows: everything on the table grows with the window */
+@media (min-width: 75rem) and (min-height: 54rem) {
+  #app { --own: clamp(6rem, 22dvh - 5rem, 12rem); max-width: 120rem; padding-inline: 8vw; }
+  .table { font-size: 1.25rem; }
+  .table .rivals { --seat: 7.25rem; }
+  .news h2 { font-size: 1.75rem; }
+  .feed { font-size: 1.125rem; }
+  .pile img { width: 2.5rem; height: 2.5rem; }
+  .pile .coin + .coin { margin-left: -1.375rem; }
+  .dock { grid-template-columns: calc(2 * var(--own) + 3.5rem) minmax(0, 1fr); font-size: 1.125rem; }
+  .hand .icon { width: var(--own); }
+  .choice { padding: .625rem .875rem; }
+  .choice .icon { width: 2rem; height: 2rem; }
+  .choice .note { font-size: .9375rem; }
 }
 
 /* With a mouse, the number appears on hover; touch screens always show it */
