@@ -10,8 +10,8 @@ const ROLES = {
 };
 
 const ACTIONS = {
-  income: { name: 'Income', note: '+1 coin', plan: 'take income' },
-  foreignAid: { name: 'Foreign Aid', note: '+2 coins', plan: 'take foreign aid', doing: 'taking foreign aid', blockedBy: ['duke'] },
+  income: { name: 'Income', icon: 'income', note: '+1 coin', plan: 'take income' },
+  foreignAid: { name: 'Foreign Aid', icon: 'foreignAid', note: '+2 coins', plan: 'take foreign aid', doing: 'taking foreign aid', blockedBy: ['duke'] },
   tax: { name: 'Tax', note: '+3 coins', plan: 'collect tax', doing: 'collecting tax', role: 'duke' },
   steal: { name: 'Steal', note: 'Take 2 coins', plan: 'steal from', doing: 'stealing from', role: 'captain', targeted: true, blockedBy: ['captain', 'ambassador'] },
   exchange: { name: 'Exchange', note: 'Draw 2, return 2', plan: 'exchange cards', doing: 'exchanging cards', role: 'ambassador' },
@@ -43,7 +43,7 @@ function h(tag, props, ...children) {
 
 const button = (label, onclick, props) => h('button', { type: 'button', onclick, ...props }, label);
 
-const icon = role => h('img', { className: 'icon', src: `assets/${role}.svg`, alt: '' });
+const icon = name => h('img', { className: 'icon', src: `assets/${name}.svg`, alt: '' });
 
 // --- Connection ---
 
@@ -573,7 +573,7 @@ function actions(me) {
   return [
     forced && h('p', { className: 'hint' }, 'With 10 or more coins, you have to launch a putsch.'),
     h('div', { className: 'choices' }, Object.entries(ACTIONS).map(([id, a]) => choice(
-      a.cost ? `${a.name} (${a.cost})` : a.name, a.role, me,
+      [a.icon && icon(a.icon), a.cost ? `${a.name} (${a.cost})` : a.name], a.role, me,
       () => {
         if (!a.targeted) return move({ type: 'action', action: id });
         action = id;
