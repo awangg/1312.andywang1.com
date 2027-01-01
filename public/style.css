@@ -74,9 +74,13 @@ input { width: 100%; min-width: 0; }
 
 /* Home and lobby */
 
-.home { display: grid; gap: 1rem; margin: auto 0; padding-block: 2rem; }
+.home { display: grid; gap: 1rem; width: min(100%, 22rem); margin: auto; padding-block: 1.5rem; text-align: center; }
+/* As tall as the title and form leave room for */
+.photo { justify-self: center; height: clamp(10rem, 100dvh - 34rem, 30rem); max-width: 100%; aspect-ratio: 669 / 960; object-fit: cover; border-radius: .75rem; }
 .lead { font-size: 1.125rem; text-wrap: pretty; }
-form { display: grid; gap: .5rem; }
+form { display: grid; gap: .5rem; text-align: left; }
+form hr { width: 100%; margin: 1rem 0; border: 0; border-top: 1px solid var(--line); }
+.or { padding-block: .5rem; color: var(--muted); text-align: center; }
 #code { text-transform: uppercase; letter-spacing: .15em; }
 
 header { display: flex; align-items: center; }
@@ -124,11 +128,7 @@ button.game:disabled { opacity: .65; }
 @media (min-width: 44rem) {
   #app { max-width: 80rem; padding-inline: 2rem; }
 
-  .home { gap: clamp(1rem, 2.5dvh, 2rem); width: min(100%, 44rem); margin: auto; text-align: center; font-size: 1.25rem; }
-  .home h1 { font-size: clamp(5rem, 14vw, 10rem); }
-  .home .lead { font-size: 1.5rem; }
-  .home button, .home input { min-height: 3.5rem; }
-  .home form { text-align: left; }
+  .home h1 { font-size: 5rem; }
 
   .lobby { gap: clamp(1rem, 3dvh, 2rem); width: min(100%, 44rem); margin: auto; font-size: 1.25rem; }
   .lobby .code { font-size: clamp(4rem, 12dvh, 9rem); }

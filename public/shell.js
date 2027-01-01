@@ -176,9 +176,9 @@ const title = () => h('h1', {}, SITE);
 function home() {
   const seat = saved.get();
   const name = h('input', { id: 'name', maxLength: 20, autocomplete: 'nickname', required: true, value: localStorage.getItem('name') ?? '' });
-  const code = h('input', { id: 'code', maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, value: invite() });
+  const code = h('input', { id: 'code', maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, required: true, value: invite() });
   const enter = type => {
-    if (!name.reportValidity()) return;
+    if (!name.reportValidity()) return; // joining also needs a code, which the form checks
     localStorage.setItem('name', name.value.trim());
     const message = { type, name: name.value, code: code.value };
     if (ws?.readyState === WebSocket.OPEN) send(message);
@@ -186,14 +186,16 @@ function home() {
   };
   show(h('div', { className: 'home' },
     title(),
-    h('p', { className: 'lead' }, 'Games to play with friends. Start a room, or join one with its code.'),
+    h('img', { className: 'photo', src: 'assets/entrance.jpg', alt: 'The entrance hallway of our apartment' }),
     seat && button(`Return to room ${seat.code}`, () => connect(), { className: 'primary' }),
     h('form', { onsubmit: e => { e.preventDefault(); enter('join'); } },
-      h('label', { htmlFor: 'name' }, 'Your name'), name,
-      h('label', { htmlFor: 'code' }, 'Room code'),
+      h('label', { htmlFor: 'name' }, 'Your name (required)'), name,
+      h('hr'),
+      h('label', { htmlFor: 'code' }, 'Enter a room code'),
       h('div', { className: 'row' }, code, h('button', { className: 'primary' }, 'Join')),
+      h('p', { className: 'or' }, 'or'),
+      button('Create a new room', () => enter('create')),
     ),
-    button('Start a new room', () => enter('create')),
   ));
 }
 
