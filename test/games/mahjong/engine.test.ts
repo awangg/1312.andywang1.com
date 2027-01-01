@@ -81,7 +81,7 @@ test('an unclaimed discard passes the turn to the right', () => {
   phase(s, 'turn');
   assert.equal(current(s), 'b');
   assert.equal(s.drawn! >> 2, kinds('8b')[0]);
-  assert.deepEqual(player(s, 'a').discards.map(t => t >> 2), kinds('9d'));
+  assert.deepEqual(s.discards.map(t => t >> 2), kinds('9d'));
   assert.deepEqual(s.events.map(e => e.type), ['draw']);
 });
 
@@ -92,7 +92,7 @@ test('only the next player can chi, and only a straight', () => {
   assert.throws(() => play(s, ['b', ['chi', '9b1c']]), /straight/); // in a row, but in different suits
   const after = play(s, ['b', ['chi', '79d']], ['c', pass]);
   assert.deepEqual(melds(after, 'b'), [['chi', kinds('789d'), 'a']]);
-  assert.deepEqual(player(after, 'a').discards, []);
+  assert.deepEqual(after.discards, []);
   assert.equal(current(after), 'b');
   assert.equal(after.drawn, undefined);
   assert.equal(after.front, s.front); // they did not draw
@@ -198,10 +198,10 @@ test('hu beats every other claim, and the first to the right wins a tie', () => 
   const { result } = phase(over, 'over');
   assert.equal(result!.winner, 'c');
   assert.deepEqual(result!.source, { type: 'discard', from: 'a' });
-  assert.deepEqual(player(over, 'a').discards, []);
+  assert.deepEqual(over.discards, []);
   assert.equal(player(over, 'c').hand.length, 14);
   // a is the dealer and threw it, without wilds: (2 x 2) x 2. The others pay 1 x 2
-  assert.deepEqual(over.scores.hands, [{ dealer: 'a', winner: 'c', points: { a: -8, b: -2, c: 12, d: -2 } }]);
+  assert.deepEqual(over.scores.hands, [{ dealer: 'a', result, points: { a: -8, b: -2, c: 12, d: -2 } }]);
   assert.throws(() => apply(over, 'a', pass), /over/);
   assert.equal(timeOut(over), over);
 });
@@ -326,6 +326,14 @@ test('someone who joined the room after the hand began sees no secrets', () => {
   const view = mahjong.view(s, 'new', id => id) as View;
   assert.ok(view.players.every(p => !('hand' in p)));
   assert.ok(!('drawn' in view));
+});
+
+test('everyone sees every hand once it is over, but not before', () => {
+  const s = game({ a: JUNK + ' 9d', b: JUNK, c: JUNK });
+  const hands = (s: State) => (mahjong.view(s, 'b', id => id) as View).players.map(p => p.hand);
+  assert.deepEqual(hands(s), [undefined, player(s, 'b').hand, undefined]);
+  const over: State = { ...s, phase: { name: 'over' } };
+  assert.deepEqual(hands(over), s.players.map(p => p.hand));
 });
 
 test('others see that you answered, but not what', () => {

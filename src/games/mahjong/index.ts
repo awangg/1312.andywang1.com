@@ -24,20 +24,20 @@ export const mahjong: Game<State, Move> = {
   decision: ({ turn, drawn, wall, phase }) =>
     JSON.stringify([turn, drawn, wall.length, phase.name, phase.name === 'claims' && phase.tile]),
 
-  /** Leaves out the wall, other players' hands and what they drew, and unresolved claims. */
+  /** Leaves out the wall, other players' hands until the end and what they drew, and unresolved claims. */
   view: (state, player, nameOf): View => ({
     players: state.players.map(p => ({
       id: p.id,
       name: nameOf(p.id),
       count: p.hand.length,
       melds: p.melds,
-      discards: p.discards,
       gone: p.gone,
-      ...(p.id === player && { hand: p.hand }),
+      ...((p.id === player || state.phase.name === 'over') && { hand: p.hand }),
     })),
     dealer: state.players[state.dealer].id,
     turn: state.players[state.turn].id,
     ...(state.players[state.turn].id === player && { drawn: state.drawn }),
+    discards: state.discards,
     dice: state.dice,
     die: state.die,
     flipped: state.flipped,

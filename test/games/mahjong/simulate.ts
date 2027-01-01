@@ -18,7 +18,7 @@ const ALL = Array.from({ length: 136 }, (_, i) => i);
 
 function checkTiles(s: State) {
   const tiles = [...s.wall, ...s.flipped === undefined ? [] : [s.flipped],
-    ...s.players.flatMap(p => [...p.hand, ...p.discards, ...p.melds.flatMap(m => m.tiles)])];
+    ...s.discards, ...s.players.flatMap(p => [...p.hand, ...p.melds.flatMap(m => m.tiles)])];
   assert.deepEqual(tiles.sort((a, b) => a - b), ALL);
   assert.equal(s.front + s.back + s.wall.length, 136);
   if (s.phase.name === 'pickDie' || s.phase.name === 'over') return;

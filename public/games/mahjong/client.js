@@ -6,7 +6,7 @@ import { calm, forget, getMode, getPicked, isHeld, setMode, sync, tray } from '.
 import { help } from './help.js';
 import { layout, stacks } from './layout.js';
 import { over, scores } from './result.js';
-import { die, face, faceOf, kindName, kindOf } from './tiles.js';
+import { die, face, faceOf, kindName, kindOf, shortName } from './tiles.js';
 
 const NEEDS = { chi: 2, peng: 2, gang: 3 }; // tiles from your hand to claim a discard
 const SEATS = ['bottom', 'right', 'top', 'left'];
@@ -49,13 +49,13 @@ function update(before, next) {
   }
 }
 
-const MELDS = { chi: ['chi', 'chis'], peng: ['peng', 'pengs'], gang: ['gang', 'gangs'] };
+const MELDS = { chi: '吃', peng: '碰', gang: '杠' };
 
 function tell({ type, player, meld }) {
   switch (type) {
     case 'deal': return ['The tiles are dealt'];
-    case 'claim': return verb(player, ...MELDS[meld.type]);
-    case 'falseHu': return [...verb(player, 'call', 'calls'), ' hu, but it’s not a winning hand'];
+    case 'claim': return verb(player, MELDS[meld.type], MELDS[meld.type]);
+    case 'falseHu': return [...verb(player, 'call', 'calls'), ' 胡, but it’s not a winning hand'];
     case 'discard': return []; // the headline says it
   }
 }
@@ -66,12 +66,16 @@ function headline(g) {
     case 'pickDie': return dealer === state.you ? ['You are the dealer. Pick a die'] : [who(dealer), ' is picking a die'];
     case 'turn': return turn === state.you ? ['Your turn'] : [who(turn), '’s turn'];
     case 'claims': {
-      const name = kindName(kindOf(phase.tile));
-      return phase.robbing ? [...verb(phase.from, 'add', 'adds'), ` the ${name} to a peng`] : [who(phase.from), ` threw the ${name}`];
+      const kind = kindOf(phase.tile);
+      const tile = { text: kindName(kind), kind }; // see draw()
+      return phase.robbing ? [...verb(phase.from, 'add', 'adds'), ' the ', tile, ' to a 碰'] : [who(phase.from), ' threw the ', tile];
     }
     case 'over': return phase.result ? [...verb(phase.result.winner, 'win', 'wins'), '!'] : ['Nobody wins'];
   }
 }
+
+/** A line as elements, with a sign for each tile's suit. */
+const draw = line => line.map(part => part.kind === undefined ? rich([part])[0] : shortName(part.kind));
 
 // --- Actions ---
 
@@ -162,16 +166,11 @@ function boardOf(g) {
   const claimable = g.phase.name === 'claims' ? g.phase.tile : undefined;
   return h('section', { className: 'mj-board', ariaLabel: 'The table' },
     wallsOf(g).map(wall => h('div', { className: 'mj-wall', ariaHidden: 'true' }, wall.map(n => h('i', { className: `mj-stack n${n}` })))),
-    g.players.flatMap(p => {
-      const seat = SEATS[seatOf(g, p.id)];
-      return [
-        h('div', { className: `mj-pool ${seat}`, role: 'group', ariaLabel: `Thrown by ${nameOf(p.id)}` },
-          p.discards.map(t => face(t, { className: t === claimable ? 'claimable' : '' }))),
-        h('div', { className: `mj-row ${seat}` },
-          p.id !== state.you && h('div', { className: 'mj-backs', role: 'img', ariaLabel: `${p.count} tiles` }, Array.from({ length: p.count }, () => h('i', {}))),
-          h('div', { className: 'mj-melds' }, p.melds.map(m => h('span', { className: 'mj-meld', role: 'group', ariaLabel: m.type }, m.tiles.map(t => face(t)))))),
-      ];
-    }),
+    h('div', { className: 'mj-pool', role: 'group', ariaLabel: 'Thrown tiles' },
+      g.discards.map(t => face(t, { className: t === claimable ? 'claimable' : '' }))),
+    g.players.map(p => h('div', { className: `mj-row ${SEATS[seatOf(g, p.id)]}` },
+      p.id !== state.you && h('div', { className: 'mj-backs', role: 'img', ariaLabel: `${p.count} tiles` }, Array.from({ length: p.count }, () => h('i', {}))),
+      h('div', { className: 'mj-melds' }, p.melds.map(m => h('span', { className: 'mj-meld', role: 'group', ariaLabel: m.type }, m.tiles.map(t => face(t))))))),
     g.phase.robbing && face(claimable, { className: `claimable robbing ${SEATS[seatOf(g, g.phase.from)]}` }),
     info(g),
   );
@@ -188,21 +187,20 @@ const info = g => h('div', { className: 'mj-info' },
 /** Puts the walls and discards in place, which depends on how big the table turned out. */
 function arrange(board, g) {
   size = [board.clientWidth, board.clientHeight];
-  const counts = Array(4).fill(undefined);
-  for (const p of g.players) counts[seatOf(g, p.id)] = p.discards.length;
-  const { unit, shift, walls, pools } = layout(...size, counts, wallsOf(g).map(wall => wall.every(n => !n)));
+  const { unit, shift, set, walls, pool } = layout(...size, g.discards.length, wallsOf(g));
   board.style.setProperty('--u', `${unit}px`);
   board.style.setProperty('--shift', `${shift}px`);
-  board.style.setProperty('--thrown', `${pools.size}px`);
+  board.style.setProperty('--set', `${set}px`);
+  board.style.setProperty('--thrown', `${pool.size}px`);
   board.querySelectorAll('.mj-wall').forEach((wall, seat) => {
     const { x, y, degrees } = walls[seat];
     wall.style.transform = `translate(${x}px, ${y}px) rotate(${degrees}deg)`;
   });
-  SEATS.forEach((seat, i) => board.querySelectorAll(`.mj-pool.${seat} > *`).forEach((tile, j) => {
-    const [x, y] = pools.spots[i][j] ?? [0, 0];
+  board.querySelectorAll('.mj-pool > *').forEach((tile, i) => {
+    const [x, y] = pool.spots[i] ?? [0, 0];
     tile.style.left = `${x}px`;
     tile.style.top = `${y}px`;
-  }));
+  });
 }
 
 const watch = new ResizeObserver(([{ target }]) => {
@@ -233,7 +231,7 @@ function land(board) {
 function prompt(g) {
   const mode = getMode();
   if (mode) {
-    if (myTurn(g)) return 'Select four tiles, or one to add to your peng';
+    if (myTurn(g)) return 'Select four tiles, or one to add to your 碰';
     return `Select the ${NEEDS[mode] === 2 ? 'two' : 'three'} tiles to go with it`;
   }
   if (news.length) return rich(news);
@@ -244,7 +242,7 @@ function prompt(g) {
 function controls(g, me) {
   const hint = prompt(g);
   return h('section', { className: 'mj-controls', ariaLabel: 'Your moves' },
-    h('div', { className: 'mj-news' }, h('h2', {}, rich(headline(g))), hint && h('p', { className: 'hint' }, hint)),
+    h('div', { className: 'mj-news' }, h('h2', {}, draw(headline(g))), hint && h('p', { className: 'hint' }, hint)),
     me && !isOver(g) && h('div', { className: 'mj-answers' }, g.phase.name === 'pickDie' ? dice(g) : answers(g)),
     h('div', { className: 'mj-more' },
       isOver(g) && button('See the result', () => { showTable = false; render(); }, { className: 'primary' }),
@@ -263,15 +261,15 @@ function answers(g) {
   const mine = myTurn(g);
   const answering = canAnswer(g);
   const claiming = answering && !g.phase.robbing;
-  const claim = (type, label, allowed) => button(label, () => choose(type), { id: `mj-${type}`, disabled: !allowed, ariaPressed: String(getMode() === type) });
+  const claim = (type, allowed) => button(`${MELDS[type]} (${type})`, () => choose(type), { id: `mj-${type}`, disabled: !allowed, ariaPressed: String(getMode() === type) });
   const picked = getPicked();
   return [
-    claim('chi', 'Chi', claiming),
-    claim('peng', 'Peng', claiming),
-    claim('gang', 'Gang', claiming || mine),
-    button('Hu', () => move({ type: 'hu' }), { id: 'mj-hu', disabled: !mine && !answering }),
+    claim('chi', claiming),
+    claim('peng', claiming),
+    claim('gang', claiming || mine),
+    button('胡 (hu)', () => { setMode(); move({ type: 'hu' }); }, { id: 'mj-hu', disabled: !mine && !answering }),
     mine && getMode()
-      ? button('Gang these', () => { move({ type: 'gang', tiles: picked }); choose('gang'); }, { className: 'primary mj-wide', disabled: picked.length !== 1 && picked.length !== 4 })
+      ? button('杠 (gang) these', () => { move({ type: 'gang', tiles: picked }); choose('gang'); }, { className: 'primary mj-wide', disabled: picked.length !== 1 && picked.length !== 4 })
       : button(['Pass ', h('kbd', { ariaHidden: 'true' }, 'P')], () => move({ type: 'pass' }), { id: 'mj-pass', className: 'primary mj-wide', disabled: !answering }),
   ];
 }
@@ -295,7 +293,6 @@ export default {
   minPlayers: 3,
   maxPlayers: 4,
   largeScreen: true,
-  comingSoon: true, // until the server can run it
   leaveWarning: 'Your tiles will be thrown for you, and you still pay if you lose this hand.',
   phone,
   isOver,

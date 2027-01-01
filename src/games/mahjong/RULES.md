@@ -23,7 +23,7 @@ The engine and the in-game help both follow this file. "Dealer" is the Mahjong h
 - After a chi or peng you discard, and play continues to your right.
 - On your own turn you may also gang four you hold, or add the fourth tile to your own peng. Adding to a peng can be robbed: others may hu on that tile, and then the gang does not happen.
 - Gang replacements come from the end of the wall, starting with the skipped stacks. With no tiles left, you cannot gang.
-- Claimed sets and all gangs are shown.
+- Claimed sets and all gangs are shown. Once the hand is over, so are everyone's tiles.
 - Wilds cannot be discarded, or used in a chi, peng or gang. They can stand for any tile when you hu, including on someone's discard.
 - The game gives no hints. An invalid chi, peng or gang is refused. A false hu is announced to everyone, with no other penalty.
 - If the wall runs out and the last discard is not claimed, nobody pays.

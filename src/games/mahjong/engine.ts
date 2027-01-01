@@ -8,7 +8,6 @@ export interface Player {
   id: string;
   hand: Tile[]; // secret
   melds: Meld[];
-  discards: Tile[]; // a claimed tile is taken out
   gone: boolean; // left, so the engine passes and discards for them
 }
 
@@ -30,6 +29,7 @@ export interface State {
   die?: 0 | 1;
   flipped?: Tile;
   wild?: Kind;
+  discards: Tile[]; // everyone's, oldest first. A claimed tile is taken out
   wall: Tile[]; // secret: what is left, in drawing order. Gang replacements come off the end
   start?: number; // the stack drawing started from
   front: number; // tiles taken from each end
@@ -63,10 +63,11 @@ export function newGame(ids: string[], previous?: State, random: Random = Math.r
   check(ids.length >= 3 && ids.length <= 4, 'Mahjong needs 3 or 4 players');
   check(new Set(ids).size === ids.length, 'Player ids must be unique');
   const s: State = {
-    players: ids.map(id => ({ id, hand: [], melds: [], discards: [], gone: false })),
+    players: ids.map(id => ({ id, hand: [], melds: [], gone: false })),
     dealer: nextDealer(ids, previous) ?? roll(ids.length, random),
     turn: 0,
     dice: [1 + roll(6, random), 1 + roll(6, random)],
+    discards: [],
     wall: shuffle(Array.from({ length: TILES }, (_, i) => i), random),
     front: 0,
     back: 0,
@@ -205,7 +206,7 @@ function discard(s: State, tile: Tile) {
   check(me.hand.includes(tile), 'Choose a tile from your hand');
   check(kindOf(tile) !== s.wild, 'You cannot discard a wild tile');
   take(me, [tile]);
-  me.discards.push(tile);
+  s.discards.push(tile);
   s.events.push({ type: 'discard', player: me.id, tile });
   openClaims(s, tile, false);
 }
@@ -279,7 +280,7 @@ function resolve(s: State, { tile, from, robbing, answers }: Claims) {
   if (winner) {
     const result = win(s, winner, tile, { type: robbing ? 'robbed' : 'discard', from })!;
     if (robbing) take(discarder, [tile]);
-    else discarder.discards.pop();
+    else s.discards.pop();
     winner.hand.push(tile);
     return finish(s, result);
   }
@@ -296,7 +297,7 @@ function resolve(s: State, { tile, from, robbing, answers }: Claims) {
   const claimant = first('peng', 'gang') ?? first('chi');
   if (claimant) {
     const { type, tiles } = answers[claimant.id] as Extract<Answer, { tiles: Tile[] }>;
-    discarder.discards.pop();
+    s.discards.pop();
     take(claimant, tiles);
     show(s, claimant, { type, tiles: [...tiles, tile].sort((a, b) => a - b), from });
     s.turn = s.players.indexOf(claimant);
@@ -349,7 +350,7 @@ function finish(s: State, result?: Result) {
     points[result!.winner] += total;
   }
   if (result) s.events.push({ type: 'hu', player: result.winner });
-  s.scores.hands.push({ dealer: s.players[s.dealer].id, ...(result && { winner: result.winner }), points });
+  s.scores.hands.push({ dealer: s.players[s.dealer].id, ...(result && { result }), points });
   s.drawn = undefined;
   s.phase = { name: 'over', ...(result && { result }) };
 }
