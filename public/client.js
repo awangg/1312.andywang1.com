@@ -24,7 +24,7 @@ const app = $('app');
 
 let ws;
 let state; // the latest view from the server
-let feed = []; // recent events, newest first
+let feed = []; // this turn's events, newest first
 let action; // an action waiting for a target
 let picked = new Set(); // cards selected in hand
 let guesses = JSON.parse(localStorage.getItem('guesses') ?? '{}'); // player id -> your guess for each hidden card
@@ -155,7 +155,7 @@ function update(next) {
   else if (old && g) updateGuesses(old, g);
   if (g?.phase.name === 'over') localStorage.removeItem('guesses'); // don't carry them into the next game
   if (!old || !g || restarted) feed = [];
-  else feed = [...describe(old, g, before.players).reverse(), ...feed].slice(0, 30);
+  else feed = [...describe(old, g, before.players).reverse(), ...(g.turn === old.turn ? feed : [])]; // a new turn starts with how the last one ended
 
   const moment = v => v?.game && JSON.stringify([v.game.phase.name, v.game.turn, v.game.players.find(p => p.hand)?.hand]);
   if (moment(before) !== moment(next)) {
@@ -401,7 +401,7 @@ function table(g) {
       h('section', { className: 'news' },
         h('h2', {}, rich(headline(g))),
         waitingOn(g),
-        h('ol', { className: 'feed' }, feed.filter(line => plain(line) !== plain(headline(g))).slice(0, 3).map(line => h('li', {}, rich(line)))),
+        h('ol', { className: 'feed' }, feed.filter((line, i) => i > 0 || plain(line) !== plain(headline(g))).map(line => h('li', {}, rich(line)))),
       ),
       h('section', { className: 'rivals', ariaLabel: 'Other players' }, rivals.map((p, i) => rival(g, p, SEATS[rivals.length]?.[i]))),
     ),
@@ -478,7 +478,7 @@ function hand(g, me) {
 function controls(g, me) {
   const { phase, pending } = g;
   if (phase.name === 'over') return roster('Play again');
-  if (!me?.cards) return h('p', { className: 'hint' }, 'You are out. Stay and watch how it ends.');
+  if (!me?.cards) return h('p', { className: 'idle' }, 'You are out. Stay and watch how it ends.');
 
   const count = toPick(g, me);
   if (count) {
@@ -495,14 +495,16 @@ function controls(g, me) {
 
   if (phase.waiting?.includes(me.id)) {
     const blocking = phase.name === 'block';
-    return h('div', { className: 'choices' },
+    return h('div', { className: 'answers' },
       blocking
         ? ACTIONS[pending.action].blockedBy.map(role => choice(`Block as ${ROLES[role].name}`, role, me, () => move({ type: 'block', role })))
         : button('Challenge', () => move({ type: 'challenge' }), { className: 'danger' }),
       button(blocking ? "Don't block" : 'Let it pass', () => move({ type: 'pass' })),
     );
   }
-  return h('p', { className: 'hint' }, phase.waiting ? 'Waiting for the others.' : 'Nothing for you to do yet.');
+  return phase.waiting
+    ? h('p', { className: 'idle' }, 'Waiting for the others', h('span', { className: 'dots', ariaHidden: 'true' }, [1, 2, 3].map(() => h('span', {}, '.'))))
+    : h('p', { className: 'idle' }, 'Nothing for you to do yet.');
 }
 
 /** A button for claiming a role, noting privately whether it would be true. */
