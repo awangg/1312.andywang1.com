@@ -2,13 +2,6 @@
 
 A small site for playing games with friends. Someone starts a room, everyone else joins with its four-letter code, and the host starts the game. There are no accounts.
 
-| Game | Status |
-|---|---|
-| Coup, shown on the site as "Putsch" | Playable, 2-6 players |
-| Mahjong, Wuhan rules | Planned |
-
-Also planned: a game picker, so a group can switch games without leaving its room. Until then, every room plays Coup.
-
 ## Running locally
 
 You need Node 24.2 or newer. It runs the TypeScript directly, so there is no build step.
@@ -64,7 +57,7 @@ A few rules keep the games separate:
 3. Add it to `src/games/index.ts`.
 4. Build its screens in `public/games/<game>/`.
 
-Until the game picker exists, the server and the shell also need a change to offer a second game.
+There is no game picker yet, so the server and the shell also need a change to offer a second game.
 
 ## Deployment
 
