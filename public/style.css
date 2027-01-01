@@ -77,6 +77,8 @@ input { width: 100%; min-width: 0; }
 .home { display: grid; gap: 1rem; margin: auto 0; padding-block: 2rem; }
 .lead { font-size: 1.125rem; text-wrap: pretty; }
 form { display: grid; gap: .5rem; }
+form hr { width: 100%; margin: 1rem 0; border: 0; border-top: 1px solid var(--line); }
+.or { padding-block: .5rem; color: var(--muted); text-align: center; }
 #code { text-transform: uppercase; letter-spacing: .15em; }
 
 header { display: flex; align-items: center; }
