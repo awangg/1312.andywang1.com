@@ -6,7 +6,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { alive, apply, newGame, timeOut, type Move, type State } from './engine.ts';
 
 const PING_MS = 30_000;
-const IDLE_ROOM_MS = 60 * 60_000;
+const MAX_ROOMS = 3;
+const IDLE_ROOM_MS = 10 * 60_000; // short, because an abandoned room takes up a place
 const TIMERS = [0, 10, 15, 20, 25, 30]; // seconds per decision; 0 is off
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no accidental words
 
@@ -161,6 +162,7 @@ function handle(socket: WebSocket, message: Message) {
   if (!here) {
     switch (message.type) {
       case 'create':
+        check(rooms.size < MAX_ROOMS, 'Every room is in use. Try again later');
         return addSeat(socket, { code: newCode(), seats: [], timer: 20 }, message.name);
       case 'join':
         return addSeat(socket, findRoom(message.code), message.name);

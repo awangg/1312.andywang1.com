@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { after, before, mock, test } from 'node:test';
+import { after, afterEach, before, mock, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { server } from '../src/server.ts';
 
@@ -13,10 +13,15 @@ before(async () => {
   await once(server, 'listening');
   port = (server.address() as AddressInfo).port;
 });
-after(() => {
-  for (const socket of open) socket.terminate();
-  server.close();
+// Everyone leaves, so the next test starts with no rooms.
+afterEach(async () => {
+  await Promise.all(open.splice(0).filter(s => s.readyState === WebSocket.OPEN).map(socket => {
+    socket.send(JSON.stringify({ type: 'leave' }));
+    socket.close();
+    return once(socket, 'close');
+  }));
 });
+after(() => server.close());
 
 async function connect() {
   const socket = new WebSocket(`ws://localhost:${port}`);
@@ -190,6 +195,23 @@ test('another player hosts while the host is offline', async () => {
   const back = await connect();
   back.send({ type: 'rejoin', code, token: ann.token });
   await bo.until('state', m => m.host === ann.id);
+});
+
+test('only three rooms can be open at once', async () => {
+  const { code } = await lobby('Ann');
+  await lobby('Bo');
+  const { clients: [cy] } = await lobby('Cy');
+
+  const guest = await connect();
+  guest.send({ type: 'create', name: 'Dee' });
+  assert.match((await guest.until('error')).message, /in use/);
+  guest.send({ type: 'join', code, name: 'Dee' });
+  await guest.until('joined');
+
+  cy.send({ type: 'leave' });
+  await cy.until('left');
+  cy.send({ type: 'create', name: 'Cy' });
+  await cy.until('joined');
 });
 
 test('bad requests get an error and change nothing', async () => {
