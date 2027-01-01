@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACTIONS, ROLES, alive, apply, newGame, type Action, type Move, type Role, type State } from '../src/engine.ts';
+import { ACTIONS, ROLES, alive, apply, newGame, timeOut, type Action, type Move, type Role, type State } from '../src/engine.ts';
 
 /** A game on a's turn with the given hands; the deck holds the remaining cards. */
 function game(hands: Record<string, Role[]>, coins = 2): State {
@@ -145,6 +145,22 @@ test('forfeiting never stalls the game', () => {
   assert.deepEqual(player(won, 'a').hand, ['ambassador', 'duke'], 'drawn cards go back');
 });
 
+test('running out of time makes the safe choice', () => {
+  const s = game({ a: ['duke', 'captain'], b: ['contessa', 'assassin'], c: ['duke', 'captain'] });
+  assert.equal(player(timeOut(s), 'a').coins, 3, 'takes income');
+
+  const taxed = timeOut(play(s, ['a', act('tax')], ['b', pass]));
+  assert.equal(player(taxed, 'a').coins, 5, 'lets a claim pass');
+  assert.equal(taxed.turn, 1);
+
+  const exchanged = timeOut(play(s, ['a', act('exchange')], ['b', pass], ['c', pass]));
+  assert.deepEqual(player(exchanged, 'a').hand, ['duke', 'captain'], 'keeps the same cards');
+
+  const forced = timeOut(game({ a: ['duke', 'captain'], b: ['contessa', 'assassin'] }, 10));
+  assert.deepEqual(forced.phase, { name: 'lose', player: 'b', then: 'end' }, 'launches a forced coup');
+  assert.equal(player(timeOut(forced), 'b').hand.length, 1, 'gives up a card');
+});
+
 test('random games keep every card and coin legal and always finish', () => {
   let seed = 1;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -157,8 +173,10 @@ test('random games keep every card and coin legal and always finish', () => {
       const { phase } = s;
       const living = s.players.filter(alive).map(p => p.id);
       let id = s.players[s.turn].id;
-      let move: Move;
-      if (random() < 0.005) {
+      let move: Move | undefined;
+      if (random() < 0.05) {
+        // nobody answers in time
+      } else if (random() < 0.005) {
         id = pick(living);
         move = { type: 'forfeit' };
       } else if (phase.name === 'action') {
@@ -175,7 +193,7 @@ test('random games keep every card and coin legal and always finish', () => {
         const response = phase.name === 'block' ? block(pick(ACTIONS[s.pending!.action].blockedBy!)) : challenge;
         move = random() < 0.6 ? pass : response;
       }
-      s = apply(s, id, move, random);
+      s = move ? apply(s, id, move, random) : timeOut(s, random);
       const cards = [...s.deck, ...s.players.flatMap(p => [...p.hand, ...p.lost])];
       assert.deepEqual(cards.sort(), [...ROLES, ...ROLES, ...ROLES].sort());
       assert.ok(s.players.every(p => p.coins >= 0 && p.hand.length + p.lost.length === (s.phase.name === 'exchange' && p === s.players[s.turn] ? 4 : 2)));

@@ -28,6 +28,7 @@ let feed = []; // this turn's events, newest first
 let action; // an action waiting for a target
 let picked = new Set(); // cards selected in hand
 let guesses = JSON.parse(localStorage.getItem('guesses') ?? '{}'); // player id -> your guess for each hidden card
+let clockEnds = 0; // when this decision times out, by this device's clock
 let retry;
 let rejoining = false;
 let hiddenAt = 0;
@@ -78,9 +79,9 @@ function connect(first) {
   };
 }
 
-function send(message) {
+function send(message, wait = true) {
   if (ws?.readyState !== WebSocket.OPEN) return;
-  app.inert = true; // until the server answers, so a double tap can't send twice
+  app.inert = wait; // until the server answers, so a double tap can't send twice
   ws.send(JSON.stringify(message));
 }
 
@@ -149,6 +150,7 @@ const inGame = () => state.game && state.game.phase.name !== 'over';
 function update(next) {
   const before = state;
   state = next;
+  clockEnds = Date.now() + (next.clock?.left ?? 0);
   const [old, g] = [before?.game, next.game];
   const restarted = old?.phase.name === 'over' && g?.phase.name !== 'over';
   if (restarted) setGuesses({});
@@ -286,7 +288,9 @@ function headline(g) {
 // --- Screens ---
 
 function show(...children) {
+  const focused = document.activeElement.id;
   app.replaceChildren(...children.flat().filter(Boolean));
+  if (focused) $(focused)?.focus(); // so arrow keys keep moving the timer slider
 }
 
 const title = () => h('h1', {}, 'Putsch');
@@ -356,6 +360,21 @@ const removeButton = (id, name) => canRemove(id) && button('Remove', () => {
   if (confirm(`Remove ${name} from the room?`)) send({ type: 'remove', player: id });
 }, { className: 'quiet small', ariaLabel: `Remove ${name}` });
 
+/** A slider for the host: off, then 10 to 30 seconds. Everyone else just sees the setting. */
+function timerSetting(hosting) {
+  const text = seconds => seconds ? `${seconds}s` : 'Off';
+  const value = h('b', {}, text(state.timer));
+  const seconds = e => e.target.value < 10 ? 0 : Number(e.target.value);
+  return h('label', { className: 'timer' }, 'Turn timer',
+    hosting && h('input', {
+      id: 'timer', type: 'range', min: 5, max: 30, step: 5, value: state.timer || 5, // the lowest stop is off
+      oninput: e => { value.textContent = e.target.ariaValueText = text(seconds(e)); },
+      onchange: e => send({ type: 'timer', seconds: seconds(e) }, false),
+      ariaValueText: text(state.timer),
+    }),
+    value);
+}
+
 /** Who is in the room, and the host's start button if a label is given. */
 function roster(startLabel) {
   const { players, host, you } = state;
@@ -366,6 +385,7 @@ function roster(startLabel) {
       h('span', { className: 'tag' }, [p.id === you && 'you', p.id === host && 'host', !p.online && 'offline'].filter(Boolean).join(', ')),
       removeButton(p.id, p.name),
     ))),
+    startLabel && timerSetting(hosting),
     startLabel && (hosting
       ? button(players.length < 2 ? 'Waiting for another player' : startLabel, () => send({ type: 'start' }), { className: 'primary', disabled: players.length < 2 })
       : h('p', { className: 'hint' }, `Waiting for ${nameOf(host, null)} to start`)),
@@ -402,6 +422,16 @@ const SEATS = {
   5: ['left', 'top-left', 'top', 'top-right', 'right'],
 };
 
+/** A bar that shrinks as time runs out. Redrawing it picks up where it was. */
+function clock() {
+  if (!state.clock) return;
+  const { total } = state.clock;
+  const bar = h('span', { className: 'clock', ariaHidden: 'true' });
+  bar.style.setProperty('--total', `${total}ms`);
+  bar.style.setProperty('--gone', `${total - (clockEnds - Date.now())}ms`);
+  return bar;
+}
+
 function table(g) {
   const me = g.players.find(p => p.id === state.you);
   const at = g.players.indexOf(me);
@@ -418,6 +448,7 @@ function table(g) {
     h('section', { className: 'dock', ariaLabel: 'Your cards and moves' },
       me && h('div', {}, hand(g, me)),
       h('div', {}, controls(g, me)),
+      !g.phase.waiting?.includes(state.you) && clock(), // otherwise it is under the question
     ),
   ];
 }
@@ -505,7 +536,7 @@ function controls(g, me) {
 
   if (phase.waiting?.includes(me.id)) {
     const blocking = phase.name === 'block';
-    return [h('p', { className: 'question' }, rich(question(g))), h('div', { className: 'answers' },
+    return [h('p', { className: 'question' }, rich(question(g)), clock()), h('div', { className: 'answers' },
       blocking
         ? ACTIONS[pending.action].blockedBy.map(role => choice(['Block as', h('span', {}, ROLES[role].name)], role, me, () => move({ type: 'block', role })))
         : button('Challenge', () => move({ type: 'challenge' }), { className: 'danger' }),
@@ -563,6 +594,7 @@ function help() {
       rule('On your turn, take one action. You may claim any role, whether or not you have it.'),
       rule('Anyone can challenge a claim. If it was a bluff, the bluffer loses a card. If it was true, the challenger does, and the shown card is swapped for a new one.'),
       rule('Some actions can be blocked by claiming a role. Blocks can be challenged too.'),
+      rule('With the turn timer on, running out of time lets a claim pass, takes income, or picks a card for you.'),
       rule('A failed bluff to assassinate refunds the 3 coins. A block does not.'),
       rule('Tap a hidden card to note what you think it is. Only you can see your guesses.'),
       rule('A putsch costs 7 coins and cannot be challenged or blocked. With 10 or more coins you must launch one.'),

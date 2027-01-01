@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { server } from '../src/server.ts';
 
@@ -138,6 +138,49 @@ test('only the host can start and remove players', async () => {
   const last = await bo.until('state', m => m.players.length === 1);
   assert.equal(last.host, bo.id);
   assert.deepEqual(last.game.phase, { name: 'over', winner: bo.id });
+});
+
+test('the clock decides for players who take too long', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { clients } = await lobby('Ann', 'Bo', 'Cy');
+    const [ann] = clients;
+    ann.send({ type: 'start' });
+    const start = await ann.until('state', m => m.game);
+    assert.deepEqual(start.clock, { total: 20_000, left: 20_000 });
+    mock.timers.tick(20_000);
+    const next = await ann.until('state');
+    assert.notEqual(next.game.turn, start.game.turn);
+    assert.equal(next.game.players.find((p: any) => p.id === start.game.turn).coins, 3);
+
+    // One answer does not restart the clock for the others.
+    clients.find(c => c.id === next.game.turn)!.send({ type: 'move', move: { type: 'action', action: 'tax' } });
+    const claim = await ann.until('state');
+    assert.deepEqual(claim.clock, { total: 20_000, left: 20_000 });
+    mock.timers.tick(15_000);
+    clients.find(c => c.id === claim.game.phase.waiting[0])!.send({ type: 'move', move: { type: 'pass' } });
+    assert.deepEqual((await ann.until('state')).clock, { total: 20_000, left: 5_000 });
+    mock.timers.tick(5_000);
+    assert.equal((await ann.until('state')).game.phase.name, 'action');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('the host can change the timer or turn it off before a game', async () => {
+  const { clients: [ann, bo] } = await lobby('Ann', 'Bo');
+  bo.send({ type: 'timer', seconds: 0 });
+  assert.match((await bo.until('error')).message, /Only the host/);
+  ann.send({ type: 'timer', seconds: 1 });
+  assert.match((await ann.until('error')).message, /Choose a time/);
+  ann.send({ type: 'timer', seconds: 10 });
+  await ann.until('state', m => m.timer === 10);
+  ann.send({ type: 'timer', seconds: 0 });
+  await ann.until('state', m => m.timer === 0);
+  ann.send({ type: 'start' });
+  assert.equal((await ann.until('state', m => m.game)).clock, undefined);
+  ann.send({ type: 'timer', seconds: 10 });
+  assert.match((await ann.until('error')).message, /already started/);
 });
 
 test('another player hosts while the host is offline', async () => {

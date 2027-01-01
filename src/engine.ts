@@ -161,6 +161,30 @@ export function apply(state: State, playerId: string, move: Move, random: Random
   return s;
 }
 
+/** Makes the default choice for whoever the game is waiting on. */
+export function timeOut(state: State, random: Random = Math.random): State {
+  const { phase, players, turn } = state;
+  const pick = (n: number) => Math.floor(random() * n);
+  const actor = players[turn];
+  switch (phase.name) {
+    case 'action': {
+      const targets = others(state, actor.id);
+      const move: Move = actor.coins >= 10
+        ? { type: 'action', action: 'coup', target: targets[pick(targets.length)] }
+        : { type: 'action', action: 'income' };
+      return apply(state, actor.id, move, random);
+    }
+    case 'lose':
+      return apply(state, phase.player, { type: 'lose', card: pick(find(state, phase.player)!.hand.length) }, random);
+    case 'exchange':
+      return apply(state, actor.id, { type: 'exchange', keep: actor.hand.slice(0, -2).map((_, i) => i) }, random);
+    case 'over':
+      return state;
+    default:
+      return phase.waiting.reduce((s, id) => apply(s, id, { type: 'pass' }, random), state);
+  }
+}
+
 // The helpers below modify the copy that apply() made.
 
 const isCard = (p: Player, i: number) => Number.isInteger(i) && i >= 0 && i < p.hand.length;
