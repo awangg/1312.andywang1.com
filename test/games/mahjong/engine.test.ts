@@ -54,6 +54,16 @@ test('the deal gives 13 tiles each and the dealer 14, then flips one', () => {
   assert.throws(() => newGame(['a', 'a', 'b']), /unique/);
 });
 
+test('the wild is the kind after the flipped tile, wrapping within a suit and the honors', () => {
+  const after = { '1d': '2d', '9d': '1d', '9b': '1b', '9c': '1c', '1z': '2z', '4z': '5z', '7z': '1z' };
+  for (const [flipped, wild] of Object.entries(after)) {
+    const s = newGame(['a', 'b', 'c']);
+    const at = s.wall.findIndex(t => t >> 2 === kinds(flipped)[0]);
+    [s.wall[40], s.wall[at]] = [s.wall[at], s.wall[40]];
+    assert.equal(apply(s, current(s), { type: 'pickDie', die: 0 }).wild, kinds(wild)[0]);
+  }
+});
+
 test('apply does not change its input', () => {
   const s = game({ a: JUNK + ' 9d', b: JUNK, c: JUNK });
   const before = structuredClone(s);

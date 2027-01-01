@@ -120,7 +120,7 @@ export function simulate(ids: string[], hands: number, seed: number) {
         else s = bot(s, id, random, careless);
         checkTiles(s);
         // Otherwise the server's clock would not restart, or would restart with every answer.
-        const decided = s.events.some(e => e.type !== 'falseHu');
+        const decided = s !== before && (s.events.some(e => e.type !== 'falseHu') || s.phase.name !== phase.name);
         assert.equal(mahjong.decision(s) !== mahjong.decision(before), decided);
         if (random() < 0.1) checkViews(s, random);
       }

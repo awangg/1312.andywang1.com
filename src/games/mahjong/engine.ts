@@ -1,5 +1,5 @@
 import { score } from './score.ts';
-import { kindOf, wildAfter } from './tiles.ts';
+import { TILES, isSame, isStraight, kindOf, wildAfter } from './tiles.ts';
 import type { Event, Kind, Meld, Move, Result, Source, Tile, View } from './types.ts';
 
 // The rules are in RULES.md. One State is one hand; the scores carry over from the hand before.
@@ -67,7 +67,7 @@ export function newGame(ids: string[], previous?: State, random: Random = Math.r
     dealer: nextDealer(ids, previous) ?? roll(ids.length, random),
     turn: 0,
     dice: [1 + roll(6, random), 1 + roll(6, random)],
-    wall: shuffle(Array.from({ length: 136 }, (_, i) => i), random),
+    wall: shuffle(Array.from({ length: TILES }, (_, i) => i), random),
     front: 0,
     back: 0,
     gangDraw: false,
@@ -182,8 +182,8 @@ function deal(s: State, die: 0 | 1) {
   give(0, 1);
   s.drawn = s.players[s.dealer].hand.at(-1);
   s.flipped = s.wall.shift()!;
-  s.wild = wildAfter(s.flipped);
-  s.front = 136 - s.wall.length;
+  s.wild = wildAfter(kindOf(s.flipped));
+  s.front = TILES - s.wall.length;
   s.phase = { name: 'turn' };
   s.events.push({ type: 'deal', player: s.players[s.dealer].id });
 }
@@ -224,7 +224,7 @@ function gang(s: State, me: Player, tiles: Tile[]) {
     check(pengOf(me, tiles[0]), 'You have no peng of that tile');
     return openClaims(s, tiles[0], true);
   }
-  check(tiles.length === 4 && tiles.every(t => kindOf(t) === kindOf(tiles[0])), 'Choose four of the same tile, or one to add to your peng');
+  check(tiles.length === 4 && isSame(tiles), 'Choose four of the same tile, or one to add to your peng');
   take(me, tiles);
   show(s, me, { type: 'gang', tiles });
   draw(s, true);
@@ -252,13 +252,11 @@ function answer(s: State, phase: Claims, me: Player, move: Move) {
       checkTiles(s, me, tiles);
       const size = type === 'gang' ? 3 : 2;
       check(tiles.length === size, `Choose ${size} tiles from your hand`);
-      const kinds = [tile, ...tiles].map(kindOf).sort((a, b) => a - b);
       if (type === 'chi') {
         check(me === s.players[(s.turn + 1) % s.players.length], 'Only the next player can chi');
-        const suit = Math.floor(kinds[0] / 9); // 3 is the honors
-        check(suit < 3 && kinds.every((k, i) => k === kinds[0] + i && Math.floor(k / 9) === suit), 'Those tiles do not make a straight');
+        check(isStraight([...tiles, tile]), 'Those tiles do not make a straight');
       } else {
-        check(kinds.every(k => k === kinds[0]), 'Those tiles do not match');
+        check(isSame([...tiles, tile]), 'Those tiles do not match');
       }
       if (type === 'gang') check(s.wall.length, 'There is no tile left to replace a gang');
       else check(me.hand.some(t => !tiles.includes(t) && kindOf(t) !== s.wild), 'That would leave you nothing to discard');
