@@ -53,8 +53,8 @@ async function connect() {
   };
 }
 
-/** Seats the named players in a new room; the first is the host. */
-async function lobby(...names: string[]) {
+/** Seats the named players in a new room, with no game picked; the first is the host. */
+async function newRoom(...names: string[]) {
   const clients = [];
   let code = '';
   for (const name of names) {
@@ -67,6 +67,59 @@ async function lobby(...names: string[]) {
   }
   return { code, clients };
 }
+
+/** A new room where the host has picked Coup. */
+async function lobby(...names: string[]) {
+  const room = await newRoom(...names);
+  room.clients[0].send({ type: 'pick', game: 'coup' });
+  for (const client of room.clients) await client.until('state', m => m.gameId === 'coup');
+  return room;
+}
+
+test('the host picks the game, and can pick again until it starts', async () => {
+  const { clients: [ann, bo] } = await newRoom('Ann', 'Bo');
+  ann.send({ type: 'start' });
+  assert.match((await ann.until('error')).message, /Choose a game first/);
+  bo.send({ type: 'pick', game: 'coup' });
+  assert.match((await bo.until('error')).message, /Only the host/);
+  for (const game of ['chess', 'constructor', undefined, ['coup']]) {
+    ann.send({ type: 'pick', game });
+    assert.match((await ann.until('error')).message, /from the list/);
+  }
+  ann.send({ type: 'pick', game: 'coup' });
+  await bo.until('state', m => m.gameId === 'coup');
+  ann.send({ type: 'pick', game: null });
+  await bo.until('state', m => !m.gameId);
+  ann.send({ type: 'pick', game: 'coup' });
+  ann.send({ type: 'start' });
+  await ann.until('state', m => m.game);
+  ann.send({ type: 'pick', game: null });
+  assert.match((await ann.until('error')).message, /already started/);
+});
+
+test('after a game, the host can go back to choosing', async () => {
+  const { code, clients: [ann, bo] } = await lobby('Ann', 'Bo');
+  ann.send({ type: 'start' });
+  await ann.until('state', m => m.game);
+  bo.send({ type: 'leave' });
+  await ann.until('state', m => m.game.phase.name === 'over');
+  ann.send({ type: 'pick', game: null });
+  const state = await ann.until('state');
+  assert.deepEqual([state.gameId, state.game, state.players.length], [undefined, undefined, 1]);
+
+  bo.send({ type: 'join', code, name: 'Bo' });
+  await bo.until('joined');
+  ann.send({ type: 'pick', game: 'coup' });
+  ann.send({ type: 'start' });
+  assert.equal((await ann.until('state', m => m.game)).game.players.length, 2);
+});
+
+test('a room fills up even before a game is picked', async () => {
+  const { code } = await newRoom('A', 'B', 'C', 'D', 'E', 'F');
+  const guest = await connect();
+  guest.send({ type: 'join', code, name: 'G' });
+  assert.match((await guest.until('error')).message, /full/);
+});
 
 test('players see their own hand and nothing else that is secret', async () => {
   const { clients } = await lobby('Ann', 'Bo', 'Cy');
@@ -238,7 +291,7 @@ test('bad requests get an error and change nothing', async () => {
 });
 
 test('files in public/ are served, and nothing outside it', async () => {
-  for (const path of ['/', '/shell.js', '/games/coup/client.js', '/assets/coup/duke.svg']) {
+  for (const path of ['/', '/shell.js', '/games/coup/client.js', '/games/mahjong/client.js', '/assets/coup/duke.svg']) {
     assert.equal((await fetch(`http://localhost:${port}${path}`)).status, 200);
   }
   for (const path of ['/..%2fpackage.json', '/%2e%2e/src/server.ts', '/..%5cpackage.json', '/games/..%2f..%2fpackage.json', '/games/%2e%2e/%2e%2e/src/server.ts', '/games//shell.js', '/games/coup', '/missing.html']) {
