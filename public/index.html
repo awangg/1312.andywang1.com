@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#cfe6f7">
+  <title>Putsch</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <p id="offline" role="status" hidden>Connection lost. Reconnecting…</p>
+  <main id="app"></main>
+  <p id="toast" role="alert"></p>
+  <p id="live" class="sr-only" aria-live="polite"></p>
+  <dialog id="room"></dialog>
+  <dialog id="help"></dialog>
+  <dialog id="guess" closedby="any"></dialog>
+  <noscript>Putsch needs JavaScript.</noscript>
+  <script type="module" src="client.js"></script>
+</body>
+</html>
