@@ -9,7 +9,7 @@ import { games } from './games/index.ts';
 const PING_MS = 30_000;
 const MAX_ROOMS = 3;
 const IDLE_ROOM_MS = 10 * 60_000; // short, because an abandoned room takes up a place
-const TIMERS = [0, 10, 15, 20, 25, 30]; // seconds per decision; 0 is off
+const MAX_GONE = 50; // how many players who left a room keeps the names of
 const MAX_SEATS = Math.max(...Object.values(games).map(g => g.maxPlayers)); // until a game is picked
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no accidental words
 
@@ -18,7 +18,8 @@ interface Seat {
   token: string; // secret: lets this browser rejoin
   name: string;
   socket?: WebSocket;
-  gone?: boolean; // left mid-game; kept so the game can still show their name
+  played?: boolean; // since the game was picked, so its state may mention them
+  gone?: boolean; // left after playing; kept so the game can still show their name
 }
 
 interface Room {
@@ -26,7 +27,8 @@ interface Room {
   seats: Seat[];
   gameId?: string; // a key of games, once the host has picked one
   state?: unknown; // of the current or last game, so only set if gameId is; change it with setState
-  timer: number; // one of TIMERS
+  turnTimer?: number; // in seconds, from the game's choices, like claimTimer; 0 is off
+  claimTimer?: number;
   clock?: { total: number; endsAt: number; timeout: NodeJS.Timeout }; // in ms
   idleSince?: number;
 }
@@ -37,7 +39,7 @@ type Message =
   | { type: 'rejoin'; code: string; token: string }
   | { type: 'pick'; game: string | null } // null goes back to choosing
   | { type: 'start' }
-  | { type: 'timer'; seconds: number }
+  | { type: 'turnTimer' | 'claimTimer'; seconds: number }
   | { type: 'remove'; player: string }
   | { type: 'leave' }
   | { type: 'move'; move: unknown };
@@ -63,8 +65,9 @@ function setState(room: Room, state: unknown) {
   room.state = state;
   if (same) return;
   stopClock(room);
-  if (!room.timer || !playing(room)) return;
-  const total = room.timer * 1000;
+  const seconds = game.claiming?.(state) ? room.claimTimer : room.turnTimer;
+  if (!seconds || !playing(room)) return;
+  const total = seconds * 1000;
   const timeout = setTimeout(() => {
     setState(room, game.timeOut(room.state));
     broadcast(room);
@@ -82,6 +85,12 @@ function deleteRoom(room: Room) {
   rooms.delete(room.code);
 }
 
+/** One of the game's timers, for the host to change, if a game is picked and has it. */
+function timerOf(room: Room, type: 'turnTimer' | 'claimTimer') {
+  const timer = gameOf(room)?.[type];
+  return timer && { choices: timer.choices, seconds: room[type] };
+}
+
 /** Everything one player may see: no tokens, and only their own view of the game. */
 function view(room: Room, seat: Seat) {
   const { state, clock } = room;
@@ -91,10 +100,11 @@ function view(room: Room, seat: Seat) {
     you: seat.id,
     host: hostOf(room).id,
     players: active(room).map(s => ({ id: s.id, name: s.name, online: !!s.socket })),
-    timer: room.timer,
+    turnTimer: timerOf(room, 'turnTimer'),
+    claimTimer: timerOf(room, 'claimTimer'),
     clock: clock && { total: clock.total, left: clock.endsAt - Date.now() }, // not a time of day, since devices disagree on it
     gameId: room.gameId,
-    game: state === undefined ? undefined : gameOf(room)!.view(state, seat.id, id => room.seats.find(s => s.id === id)!.name),
+    game: state === undefined ? undefined : gameOf(room)!.view(state, seat.id, id => room.seats.find(s => s.id === id)?.name ?? 'Someone'),
   };
 }
 
@@ -122,7 +132,7 @@ function addSeat(socket: WebSocket, room: Room, name: unknown) {
 }
 
 function removeSeat(room: Room, seat: Seat) {
-  if (room.state !== undefined) {
+  if (seat.played) {
     seat.gone = true;
     if (playing(room)) setState(room, gameOf(room)!.leave(room.state, seat.id));
   } else {
@@ -153,7 +163,7 @@ function handle(socket: WebSocket, message: Message) {
     switch (message.type) {
       case 'create':
         check(rooms.size < MAX_ROOMS, 'Every room is in use. Try again later');
-        return addSeat(socket, { code: newCode(), seats: [], timer: 20 }, message.name);
+        return addSeat(socket, { code: newCode(), seats: [] }, message.name);
       case 'join':
         return addSeat(socket, findRoom(message.code), message.name);
       case 'rejoin': {
@@ -181,22 +191,28 @@ function handle(socket: WebSocket, message: Message) {
         check(active(room).length <= games[id].maxPlayers, 'There are too many players for that game');
       }
       room.gameId = id ?? undefined;
+      room.turnTimer = gameOf(room)?.turnTimer.default;
+      room.claimTimer = gameOf(room)?.claimTimer?.default;
       room.state = undefined; // back to the lobby, if a game just ended
       room.seats = active(room);
+      for (const s of room.seats) s.played = false;
       return broadcast(room);
     }
     case 'start':
       check(seat === hostOf(room), 'Only the host can start the game');
       check(!playing(room), 'The game has already started');
       check(room.gameId !== undefined, 'Choose a game first');
-      setState(room, gameOf(room)!.newGame(active(room).map(s => s.id)));
-      room.seats = active(room);
+      setState(room, gameOf(room)!.newGame(active(room).map(s => s.id), room.state));
+      room.seats = [...room.seats.filter(s => s.gone).slice(-MAX_GONE), ...active(room)];
+      for (const s of active(room)) s.played = true;
       return broadcast(room);
-    case 'timer':
+    case 'turnTimer':
+    case 'claimTimer':
       check(seat === hostOf(room), 'Only the host can change the timer');
       check(!playing(room), 'The game has already started');
-      check(TIMERS.includes(message.seconds), 'Choose a time from the list');
-      room.timer = message.seconds;
+      check(room.gameId !== undefined, 'Choose a game first');
+      check(gameOf(room)![message.type]?.choices.includes(message.seconds), 'Choose a time from the list');
+      room[message.type] = message.seconds;
       return broadcast(room);
     case 'remove': {
       check(seat === hostOf(room), 'Only the host can remove players');

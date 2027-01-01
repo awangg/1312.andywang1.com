@@ -3,6 +3,7 @@ import { alive, apply, newGame, timeOut, type Move, type State } from './engine.
 
 export const coup: Game<State, Move> = {
   maxPlayers: 6,
+  turnTimer: { choices: [0, 10, 15, 20, 25, 30], default: 20 },
   newGame: players => newGame(players),
   apply: (state, player, move) => apply(state, player, move),
   timeOut: state => timeOut(state),
