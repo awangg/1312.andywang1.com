@@ -93,6 +93,27 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
 .timer b { min-width: 2.25rem; }
 .roster .tag { margin-right: auto; }
 
+/* Choosing a game */
+
+.games { display: grid; gap: .5rem; }
+.game { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; width: 100%; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--raised); text-align: left; }
+button.game { font-weight: 400; }
+button.game:not(:disabled):hover { border-color: var(--accent); }
+button.game:disabled { opacity: .65; }
+.game .art { flex: none; width: 3.5rem; height: 3.5rem; object-fit: contain; }
+.about { display: grid; flex: 1; gap: .25rem; min-width: 0; }
+.about b { font-size: 1.25rem; line-height: 1.25; }
+.needs { display: flex; flex-wrap: wrap; gap: .25rem; font-size: .875rem; }
+.needs span { padding: 0 .5rem; border-radius: .25rem; background: var(--dock); color: var(--muted); }
+.warning { flex-basis: 100%; color: var(--danger); font-weight: 600; }
+.choosing { padding-block: .75rem; text-align: center; }
+
+/* Instead of a game that doesn't fit on a phone */
+.notice { display: grid; gap: 1rem; margin: auto 0; padding-block: 2rem; text-align: center; text-wrap: balance; }
+.notice .tiles { display: flex; justify-content: center; gap: .5rem; }
+.notice .tiles img { width: 4rem; }
+.after { display: grid; gap: .75rem; padding-bottom: 2rem; }
+
 /* Time left to decide. Goes in the game's button panel */
 .clock { position: absolute; inset: -2px 1rem auto; height: 4px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: drain var(--total) linear calc(-1 * var(--gone)) both, hurry .3s calc(var(--total) - 5s - var(--gone)) forwards; }
 @keyframes drain { to { transform: scaleX(0); } }

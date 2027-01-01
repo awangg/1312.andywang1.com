@@ -10,6 +10,7 @@ const PING_MS = 30_000;
 const MAX_ROOMS = 3;
 const IDLE_ROOM_MS = 10 * 60_000; // short, because an abandoned room takes up a place
 const TIMERS = [0, 10, 15, 20, 25, 30]; // seconds per decision; 0 is off
+const MAX_SEATS = Math.max(...Object.values(games).map(g => g.maxPlayers)); // until a game is picked
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no accidental words
 
 interface Seat {
@@ -23,8 +24,8 @@ interface Seat {
 interface Room {
   code: string;
   seats: Seat[];
-  game: Game;
-  state?: unknown; // of the current or last game; change it with setState
+  gameId?: string; // a key of games, once the host has picked one
+  state?: unknown; // of the current or last game, so only set if gameId is; change it with setState
   timer: number; // one of TIMERS
   clock?: { total: number; endsAt: number; timeout: NodeJS.Timeout }; // in ms
   idleSince?: number;
@@ -34,6 +35,7 @@ type Message =
   | { type: 'create'; name: string }
   | { type: 'join'; code: string; name: string }
   | { type: 'rejoin'; code: string; token: string }
+  | { type: 'pick'; game: string | null } // null goes back to choosing
   | { type: 'start' }
   | { type: 'timer'; seconds: number }
   | { type: 'remove'; player: string }
@@ -49,13 +51,14 @@ function check(ok: unknown, message: string): asserts ok {
 
 const send = (socket: WebSocket | undefined, message: object) => socket?.send(JSON.stringify(message));
 const active = (room: Room) => room.seats.filter(s => !s.gone);
-const playing = (room: Room) => room.state !== undefined && !room.game.isOver(room.state);
+const gameOf = (room: Room): Game | undefined => room.gameId === undefined ? undefined : games[room.gameId];
+const playing = (room: Room) => room.state !== undefined && !gameOf(room)!.isOver(room.state);
 
 /** The longest-seated player who is online, so a room never gets stuck without a host. */
 const hostOf = (room: Room) => active(room).find(s => s.socket) ?? active(room)[0];
 
 function setState(room: Room, state: unknown) {
-  const { game } = room;
+  const game = gameOf(room)!;
   const same = room.state !== undefined && game.decision(room.state) === game.decision(state);
   room.state = state;
   if (same) return;
@@ -81,7 +84,7 @@ function deleteRoom(room: Room) {
 
 /** Everything one player may see: no tokens, and only their own view of the game. */
 function view(room: Room, seat: Seat) {
-  const { game, state, clock } = room;
+  const { state, clock } = room;
   return {
     type: 'state',
     code: room.code,
@@ -90,7 +93,8 @@ function view(room: Room, seat: Seat) {
     players: active(room).map(s => ({ id: s.id, name: s.name, online: !!s.socket })),
     timer: room.timer,
     clock: clock && { total: clock.total, left: clock.endsAt - Date.now() }, // not a time of day, since devices disagree on it
-    game: state === undefined ? undefined : game.view(state, seat.id, id => room.seats.find(s => s.id === id)!.name),
+    gameId: room.gameId,
+    game: state === undefined ? undefined : gameOf(room)!.view(state, seat.id, id => room.seats.find(s => s.id === id)!.name),
   };
 }
 
@@ -109,7 +113,7 @@ function addSeat(socket: WebSocket, room: Room, name: unknown) {
   const clean = String(name ?? '').trim().slice(0, 20);
   check(clean, 'Enter a name');
   check(!playing(room), 'That game has already started');
-  check(active(room).length < room.game.maxPlayers, 'That room is full');
+  check(active(room).length < (gameOf(room)?.maxPlayers ?? MAX_SEATS), 'That room is full');
   check(!active(room).some(s => s.name.toLowerCase() === clean.toLowerCase()), 'That name is taken');
   const seat: Seat = { id: randomUUID(), token: randomUUID(), name: clean };
   room.seats.push(seat);
@@ -120,7 +124,7 @@ function addSeat(socket: WebSocket, room: Room, name: unknown) {
 function removeSeat(room: Room, seat: Seat) {
   if (room.state !== undefined) {
     seat.gone = true;
-    if (playing(room)) setState(room, room.game.leave(room.state, seat.id));
+    if (playing(room)) setState(room, gameOf(room)!.leave(room.state, seat.id));
   } else {
     room.seats = room.seats.filter(s => s !== seat);
   }
@@ -149,7 +153,7 @@ function handle(socket: WebSocket, message: Message) {
     switch (message.type) {
       case 'create':
         check(rooms.size < MAX_ROOMS, 'Every room is in use. Try again later');
-        return addSeat(socket, { code: newCode(), game: games.coup, seats: [], timer: 20 }, message.name);
+        return addSeat(socket, { code: newCode(), seats: [], timer: 20 }, message.name);
       case 'join':
         return addSeat(socket, findRoom(message.code), message.name);
       case 'rejoin': {
@@ -168,10 +172,24 @@ function handle(socket: WebSocket, message: Message) {
 
   const { room, seat } = here;
   switch (message.type) {
+    case 'pick': {
+      check(seat === hostOf(room), 'Only the host can choose the game');
+      check(!playing(room), 'The game has already started');
+      const id = message.game;
+      if (id !== null) {
+        check(typeof id === 'string' && Object.hasOwn(games, id), 'Choose a game from the list');
+        check(active(room).length <= games[id].maxPlayers, 'There are too many players for that game');
+      }
+      room.gameId = id ?? undefined;
+      room.state = undefined; // back to the lobby, if a game just ended
+      room.seats = active(room);
+      return broadcast(room);
+    }
     case 'start':
       check(seat === hostOf(room), 'Only the host can start the game');
       check(!playing(room), 'The game has already started');
-      setState(room, room.game.newGame(active(room).map(s => s.id)));
+      check(room.gameId !== undefined, 'Choose a game first');
+      setState(room, gameOf(room)!.newGame(active(room).map(s => s.id)));
       room.seats = active(room);
       return broadcast(room);
     case 'timer':
@@ -191,7 +209,7 @@ function handle(socket: WebSocket, message: Message) {
     case 'move':
       check(room.state !== undefined, 'The game has not started');
       check(message.move && typeof message.move === 'object', 'Invalid move');
-      setState(room, room.game.apply(room.state, seat.id, message.move));
+      setState(room, gameOf(room)!.apply(room.state, seat.id, message.move));
       return broadcast(room);
   }
   throw new Error('You are already in a room');

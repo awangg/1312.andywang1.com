@@ -2,12 +2,15 @@
 // The server decides everything; this only draws its state and sends messages.
 //
 // Each game is public/games/<game>/client.js. It may import from this file, and its default export has:
-//   title, tagline            shown on the home screen
+//   title, tagline, icon      shown in the game picker
 //   minPlayers, maxPlayers
+//   largeScreen               true if it can't be played on a phone
+//   phone(game)               the elements phones get instead of the table, if largeScreen
+//   comingSoon                true to list it without letting anyone choose it; it then needs nothing below
 //   leaveWarning              what leaving mid-game costs you
 //   isOver(game)
 //   update(before, next)      called before each draw, when `state` is already `next`; `before` may be undefined
-//   reset()                   you left the room, so forget anything kept about it
+//   reset()                   you left the game or the room, so forget anything kept about it
 //   headline(game)            what is happening now, as a line (see `who`)
 //   table(game)               the elements to draw during and after a game
 //   help()                    the elements of the rules
@@ -16,7 +19,13 @@
 const $ = id => document.getElementById(id);
 const app = $('app');
 
-let game; // the loaded game module
+const SITE = '1312';
+const GAMES = ['coup', 'mahjong']; // folders in public/games/, in the order the picker lists them
+// Phones are narrow upright and short on their side. The width matches the tablet layout in style.css.
+const largeScreen = matchMedia('(min-width: 44rem) and (min-height: 30rem)');
+
+const games = {}; // the loaded game modules, by id
+let game; // the one the host picked, if any
 let ws;
 export let state; // the latest view from the server
 let clockEnds = 0; // when this decision times out, by this device's clock
@@ -103,7 +112,8 @@ function receive(message) {
 
 function forget() {
   $('room').close();
-  game.reset();
+  game?.reset();
+  game = undefined;
   saved.clear();
   state = undefined;
   history.replaceState(null, '', location.pathname);
@@ -137,10 +147,15 @@ export const playerColor = id => `player-${state.game.players.findIndex(p => p.i
 const inGame = () => state.game && !game.isOver(state.game);
 
 function update(next) {
-  const before = state;
+  let before = state;
+  if (before && (before.gameId !== next.gameId || (before.game && !next.game))) { // not the same game any more
+    game?.reset();
+    before = undefined;
+  }
   state = next;
+  game = games[next.gameId];
   clockEnds = Date.now() + (next.clock?.left ?? 0);
-  game.update(before, next);
+  game?.update(before, next);
   render();
 }
 
@@ -152,7 +167,7 @@ function show(...children) {
   if (focused) $(focused)?.focus(); // so arrow keys keep moving the timer slider
 }
 
-const title = () => h('h1', {}, game.title);
+const title = () => h('h1', {}, SITE);
 
 function home() {
   const seat = saved.get();
@@ -167,7 +182,7 @@ function home() {
   };
   show(h('div', { className: 'home' },
     title(),
-    h('p', { className: 'lead' }, game.tagline),
+    h('p', { className: 'lead' }, 'Games to play with friends. Start a room, or join one with its code.'),
     seat && button(`Return to room ${seat.code}`, () => connect(), { className: 'primary' }),
     h('form', { onsubmit: e => { e.preventDefault(); enter('join'); } },
       h('label', { htmlFor: 'name' }, 'Your name'), name,
@@ -175,34 +190,33 @@ function home() {
       h('div', { className: 'row' }, code, h('button', { className: 'primary' }, 'Join')),
     ),
     button('Start a new room', () => enter('create')),
-    button('How to play', help, { className: 'quiet' }),
   ));
 }
 
 function elsewhere() {
   show(h('div', { className: 'home' }, title(),
-    h('p', { className: 'lead' }, 'This game is open in another tab.'),
+    h('p', { className: 'lead' }, 'This room is open in another tab.'),
     button('Play here instead', () => connect(), { className: 'primary' })));
 }
 
 export function render() {
   const { game: g } = state;
-  show(topBar(), g ? game.table(g) : lobby());
+  show(topBar(), !g ? lobby() : tooSmall(game) ? phoneScreen(g) : game.table(g));
   if ($('room').open) roomPanel();
-  $('live').textContent = g ? plain(game.headline(g)) : `${state.players.length} in the room`;
+  $('live').textContent = g ? plain(game.headline(g)) : `${state.players.length} in the room. ${game ? `The game is ${game.title}` : choosing()}`;
 }
 
 const topBar = () => h('header', {},
-  h('strong', {}, game.title),
+  h('strong', {}, game?.title ?? SITE),
   button(`Room ${state.code}`, () => { roomPanel(); $('room').showModal(); }, { className: 'quiet' }),
-  button('Rules', help, { className: 'quiet' }),
+  game && button('Rules', help, { className: 'quiet' }),
   button('Leave', () => {
     if (!inGame() || confirm(`Leave the game? ${game.leaveWarning}`)) send({ type: 'leave' });
   }, { className: 'quiet' }),
 );
 
 async function share() {
-  const link = { title: game.title, url: location.href };
+  const link = { title: game?.title ?? SITE, url: location.href };
   try {
     if (navigator.share) await navigator.share(link);
     else {
@@ -234,10 +248,11 @@ function timerSetting(hosting) {
     value);
 }
 
-/** Who is in the room, and the host's start button if a label is given. */
+/** Who is in the room, and the host's buttons to start or change the game if a label is given. */
 export function roster(startLabel) {
   const { players, host, you } = state;
   const hosting = host === you;
+  const missing = startLabel ? game.minPlayers - players.length : 0;
   return [
     h('ul', { className: 'roster' }, players.map(p => h('li', {},
       h('span', { className: 'who' }, p.name),
@@ -246,8 +261,9 @@ export function roster(startLabel) {
     ))),
     startLabel && timerSetting(hosting),
     startLabel && (hosting
-      ? button(players.length < game.minPlayers ? 'Waiting for another player' : startLabel, () => send({ type: 'start' }), { className: 'primary', disabled: players.length < game.minPlayers })
+      ? button(missing > 0 ? `Waiting for ${missing === 1 ? 'another player' : `${missing} more players`}` : startLabel, () => send({ type: 'start' }), { className: 'primary', disabled: missing > 0 })
       : h('p', { className: 'hint' }, `Waiting for ${nameOf(host, null)} to start`)),
+    startLabel && hosting && button('Choose another game', () => pick(null), { className: 'quiet' }),
   ];
 }
 
@@ -266,11 +282,52 @@ const lobby = () => h('section', { className: 'lobby' },
     h('p', { className: 'code' }, state.code),
     button('Share invite', share),
   ),
+  game && gameCard(game),
   h('div', {},
-    h('h2', {}, `Players (${state.players.length} of ${game.maxPlayers})`),
-    roster('Start game'),
+    h('h2', {}, game ? `Players (${state.players.length} of ${game.maxPlayers})` : `Players (${state.players.length})`),
+    roster(game && 'Start game'),
+    !game && state.host !== state.you && h('p', { className: 'hint choosing' }, choosing()),
   ),
+  !game && state.host === state.you && picker(),
 );
+
+// --- Choosing a game ---
+
+const pick = id => send({ type: 'pick', game: id });
+const tooSmall = g => g.largeScreen && !largeScreen.matches;
+const choosing = () => `${nameOf(state.host, null)} ${state.host === state.you ? 'are' : 'is'} choosing a game…`;
+
+const picker = () => h('div', {},
+  h('h2', {}, 'Choose a game'),
+  h('ul', { className: 'games' }, Object.entries(games).map(([id, g]) => {
+    const unavailable = g.comingSoon ? 'Coming soon' : state.players.length > g.maxPlayers && 'Too many players';
+    return h('li', {}, button(about(g, unavailable), () => pick(id), { className: 'game', disabled: !!unavailable }));
+  })),
+);
+
+/** Instead of the table. The host may be on a phone, so the buttons after a game are still here. */
+const phoneScreen = g => [game.phone(g), !inGame() && h('section', { className: 'after' }, roster('Play again'))];
+
+/** The game everyone is about to play. */
+const gameCard = g => h('section', { className: 'game' }, about(g),
+  tooSmall(g) && h('p', { className: 'warning' }, 'This screen is too small for this game. Join from a tablet or a computer to play.'));
+
+/** What a game is, and what it needs. */
+function about(g, unavailable) {
+  const { minPlayers: min, maxPlayers: max } = g;
+  const needs = [min === max ? `${min} players` : `${min}–${max} players`, g.largeScreen && 'Tablet or larger screen', unavailable];
+  return [
+    h('img', { className: 'art', src: g.icon, alt: '' }),
+    h('span', { className: 'about' },
+      h('b', {}, g.title),
+      h('span', {}, g.tagline),
+      h('span', { className: 'needs' }, needs.filter(Boolean).map(text => h('span', {}, text))),
+    ),
+  ];
+}
+
+// Turning or resizing the screen can change whether a game fits.
+largeScreen.addEventListener('change', () => { if (state) render(); });
 
 /** A bar that shrinks as time runs out. Redrawing it picks up where it was. */
 export function clock() {
@@ -291,8 +348,8 @@ function help() {
 }
 
 // Loaded from here, not imported at the top, because games import this file.
-import('./games/coup/client.js').then(module => {
-  game = module.default;
+Promise.all(GAMES.map(id => import(`./games/${id}/client.js`))).then(modules => {
+  GAMES.forEach((id, i) => { games[id] = modules[i].default; });
   // An invite to a different room should not silently drop you back into your old one.
   const seat = saved.get();
   if (seat && (!invite() || invite() === seat.code)) {
