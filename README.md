@@ -1,0 +1,81 @@
+# 1312.andywang1.com
+
+A small site for playing games with friends. Someone starts a room, everyone else joins with its four-letter code, and the host starts the game. There are no accounts.
+
+| Game | Status |
+|---|---|
+| Coup, shown on the site as "Putsch" | Playable, 2-6 players |
+| Mahjong, Wuhan rules | Planned |
+
+Also planned: a game picker, so a group can switch games without leaving its room. Until then, every room plays Coup.
+
+## Running locally
+
+You need Node 24.2 or newer. It runs the TypeScript directly, so there is no build step.
+
+```sh
+npm ci
+npm start       # http://localhost:3000, or set PORT
+npm test
+npm run check   # type checking
+```
+
+To try a game by yourself, join from separate browser profiles. Tabs in the same profile share a seat.
+
+## Organization
+
+One server runs every game. It handles the rooms, and each game plugs in its own rules and screens.
+
+```
+src/
+  server.ts          rooms, seats, hosting, the turn clock, WebSockets, static files
+  game.ts            the Game interface: everything the server needs from a game
+  games/
+    index.ts         the list of games
+    coup/
+      index.ts       connects the Coup engine to the Game interface
+      engine.ts      the rules
+public/              plain HTML, CSS and JavaScript, with no build step
+  index.html
+  shell.js           connection, home screen, lobby and room controls
+  style.css          shared styles
+  games/
+    coup/
+      client.js      the table and controls
+      style.css
+      assets/
+test/
+  server.test.ts     rooms and connections, over real WebSockets
+  games/
+    coup/
+      engine.test.ts
+```
+
+A few rules keep the games separate:
+
+- **Games never import the server or each other.** The server only uses a game through the `Game` interface, and never looks inside its state.
+- **Game state is plain data.** Engine functions return a new state and leave the old one unchanged, which keeps the rules easy to test.
+- **The server decides everything.** Browsers send moves, and the engine checks them. Each player is sent only what they may see, so secrets such as other players' hands never leave the server.
+
+### Adding a game
+
+1. Write the rules in `src/games/<game>/engine.ts`, with tests in `test/games/<game>/`.
+2. Implement `Game` in `src/games/<game>/index.ts`. Take care with `view`, which decides what each player can see.
+3. Add it to `src/games/index.ts`.
+4. Build its screens in `public/games/<game>/`.
+
+Until the game picker exists, the server and the shell also need a change to offer a second game.
+
+## Deployment
+
+The site runs as a single container:
+
+```sh
+docker compose up -d --build
+```
+
+This builds and starts the `games` service on port 3000. Set `PORT` to publish it on a different one.
+
+To put it on the internet, run it behind a reverse proxy that handles HTTPS and passes WebSocket upgrades through.
+
+Rooms are kept in memory, so restarting or updating the server ends any games in progress.
