@@ -92,6 +92,8 @@
 .mj-news { line-height: 1.25; }
 .mj-news h2 { font-size: 1.125rem; }
 .mj-name { white-space: nowrap; }
+.mj-zhong { color: #c4161c; }
+.mj-fa { color: #1d5a2c; }
 .mj-name img { height: 1.05em; margin-left: .15em; vertical-align: -.15em; }
 .mj-news .hint { font-size: .875rem; }
 .mj-answers { display: flex; grid-column: 2; align-items: center; gap: .375rem; }

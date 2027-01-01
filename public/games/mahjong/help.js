@@ -1,10 +1,11 @@
 // The rules in plain words. Keep them in step with src/games/mahjong/RULES.md.
 
 import { h } from '../../shell.js';
+import { colored } from './tiles.js';
 
-const list = (...items) => h('ul', {}, items.map(text => h('li', {}, text)));
+const list = (...items) => h('ul', {}, items.map(text => h('li', {}, colored(text))));
 /** Each as [characters, pinyin, meaning]. */
-const terms = (...entries) => h('dl', {}, entries.map(([name, pinyin, text]) => h('div', {}, h('dt', {}, h('span', { lang: 'zh' }, name), h('small', {}, pinyin)), h('dd', {}, text))));
+const terms = (...entries) => h('dl', {}, entries.map(([name, pinyin, text]) => h('div', {}, h('dt', {}, h('span', { lang: 'zh' }, name), h('small', {}, pinyin)), h('dd', {}, colored(text)))));
 
 export const help = () => [
   h('h2', {}, 'How to play'),
