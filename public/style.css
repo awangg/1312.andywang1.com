@@ -90,7 +90,7 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
 .roster li { display: flex; align-items: center; gap: .5rem; min-height: 3rem; border-bottom: 1px solid var(--line); }
 .timer { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; }
 .timer input { flex: 1; min-width: 0; max-width: 16rem; height: 2.75rem; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
-.timer b { min-width: 2.25rem; }
+.timer b { min-width: 2.75rem; }
 .roster .tag { margin-right: auto; }
 
 /* Choosing a game */

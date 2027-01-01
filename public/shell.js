@@ -1,12 +1,14 @@
 // Everything around the game: the connection, the room and the screens outside play.
 // The server decides everything; this only draws its state and sends messages.
 //
-// Each game is public/games/<game>/client.js. It may import from this file, and its default export has:
+// Each game is public/games/<game>/client.js, and the style.css beside it, which only applies while that game is picked.
+// client.js may import from this file, and its default export has:
 //   title, tagline, icon      shown in the game picker
 //   minPlayers, maxPlayers
 //   largeScreen               true if it can't be played on a phone
 //   phone(game)               the elements phones get instead of the table, if largeScreen
 //   comingSoon                true to list it without letting anyone choose it; it then needs nothing below
+//   claims                    true if the game uses the claim timer, so the host can set it
 //   leaveWarning              what leaving mid-game costs you
 //   isOver(game)
 //   update(before, next)      called before each draw, when `state` is already `next`; `before` may be undefined
@@ -21,10 +23,14 @@ const app = $('app');
 
 const SITE = '1312';
 const GAMES = ['coup', 'mahjong']; // folders in public/games/, in the order the picker lists them
+// The stops on the host's timer sliders, in seconds, matching the server's. 0 is off.
+const TIMERS = [0, 10, 15, 20, 25, 30, 60, 120];
+const CLAIM_TIMERS = [5, 10, 15, 20];
 // Phones are narrow upright and short on their side. The width matches the tablet layout in style.css.
 const largeScreen = matchMedia('(min-width: 44rem) and (min-height: 30rem)');
 
 const games = {}; // the loaded game modules, by id
+const styles = {}; // the <link>s to their stylesheets, by id
 let game; // the one the host picked, if any
 let ws;
 export let state; // the latest view from the server
@@ -114,6 +120,7 @@ function forget() {
   $('room').close();
   game?.reset();
   game = undefined;
+  applyStyle();
   saved.clear();
   state = undefined;
   history.replaceState(null, '', location.pathname);
@@ -154,6 +161,7 @@ function update(next) {
   }
   state = next;
   game = games[next.gameId];
+  applyStyle(next.gameId);
   clockEnds = Date.now() + (next.clock?.left ?? 0);
   game?.update(before, next);
   render();
@@ -233,17 +241,17 @@ const removeButton = (id, name) => canRemove(id) && button('Remove', () => {
   if (confirm(`Remove ${name} from the room?`)) send({ type: 'remove', player: id });
 }, { className: 'quiet small', ariaLabel: `Remove ${name}` });
 
-/** A slider for the host: off, then 10 to 30 seconds. Everyone else just sees the setting. */
-function timerSetting(hosting) {
+/** A slider for the host, with a stop for each choice. Everyone else just sees the setting. */
+function timerSetting(hosting, label, type, choices) {
   const text = seconds => seconds ? `${seconds}s` : 'Off';
-  const value = h('b', {}, text(state.timer));
-  const seconds = e => e.target.value < 10 ? 0 : Number(e.target.value);
-  return h('label', { className: 'timer' }, 'Turn timer',
+  const value = h('b', {}, text(state[type]));
+  const seconds = e => choices[e.target.value];
+  return h('label', { className: 'timer' }, label,
     hosting && h('input', {
-      id: 'timer', type: 'range', min: 5, max: 30, step: 5, value: state.timer || 5, // the lowest stop is off
+      id: type, type: 'range', min: 0, max: choices.length - 1, value: choices.indexOf(state[type]),
       oninput: e => { value.textContent = e.target.ariaValueText = text(seconds(e)); },
-      onchange: e => send({ type: 'timer', seconds: seconds(e) }, false),
-      ariaValueText: text(state.timer),
+      onchange: e => send({ type, seconds: seconds(e) }, false),
+      ariaValueText: text(state[type]),
     }),
     value);
 }
@@ -259,7 +267,8 @@ export function roster(startLabel) {
       h('span', { className: 'tag' }, [p.id === you && 'you', p.id === host && 'host', !p.online && 'offline'].filter(Boolean).join(', ')),
       removeButton(p.id, p.name),
     ))),
-    startLabel && timerSetting(hosting),
+    startLabel && timerSetting(hosting, 'Turn timer', 'timer', TIMERS),
+    startLabel && game.claims && timerSetting(hosting, 'Claim timer', 'claimTimer', CLAIM_TIMERS),
     startLabel && (hosting
       ? button(missing > 0 ? `Waiting for ${missing === 1 ? 'another player' : `${missing} more players`}` : startLabel, () => send({ type: 'start' }), { className: 'primary', disabled: missing > 0 })
       : h('p', { className: 'hint' }, `Waiting for ${nameOf(host, null)} to start`)),
@@ -347,9 +356,26 @@ function help() {
   $('help').showModal();
 }
 
+/** Applies one game's stylesheet, or none. */
+function applyStyle(id) {
+  for (const [key, link] of Object.entries(styles)) link.media = key === id ? 'all' : 'not all';
+}
+
+/** Fetches a game's stylesheet without applying it, so that picking the game never shows it unstyled. */
+const loadStyle = id => new Promise(done => {
+  styles[id] = h('link', { rel: 'stylesheet', href: `games/${id}/style.css`, media: 'not all', onload: done, onerror: done });
+  document.head.append(styles[id]);
+});
+
+async function load(id) {
+  const { default: module } = await import(`./games/${id}/client.js`);
+  if (!module.comingSoon) await loadStyle(id);
+  return module;
+}
+
 // Loaded from here, not imported at the top, because games import this file.
-Promise.all(GAMES.map(id => import(`./games/${id}/client.js`))).then(modules => {
-  GAMES.forEach((id, i) => { games[id] = modules[i].default; });
+Promise.all(GAMES.map(load)).then(modules => {
+  GAMES.forEach((id, i) => { games[id] = modules[i]; });
   // An invite to a different room should not silently drop you back into your old one.
   const seat = saved.get();
   if (seat && (!invite() || invite() === seat.code)) {

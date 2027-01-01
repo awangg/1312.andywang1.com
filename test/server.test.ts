@@ -3,6 +3,8 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { after, afterEach, before, mock, test } from 'node:test';
 import { WebSocket } from 'ws';
+import type { Game } from '../src/game.ts';
+import { games } from '../src/games/index.ts';
 import { server } from '../src/server.ts';
 
 let port: number;
@@ -239,6 +241,106 @@ test('the host can change the timer or turn it off before a game', async () => {
   assert.equal((await ann.until('state', m => m.game)).clock, undefined);
   ann.send({ type: 'timer', seconds: 10 });
   assert.match((await ann.until('error')).message, /already started/);
+});
+
+/** A game that counts its rounds and remembers everyone who ever played. Moves just set the phase. */
+interface Tally { round: number; everyone: string[]; phase: 'turn' | 'claims' | 'over' }
+const tally: Game<Tally, { phase: Tally['phase'] }> = {
+  maxPlayers: 4,
+  defaultTimer: 60,
+  newGame: (players, previous) => ({
+    round: (previous?.round ?? 0) + 1,
+    everyone: [...new Set([...(previous?.everyone ?? []), ...players])],
+    phase: 'turn',
+  }),
+  apply: (state, _, { phase }) => ({ ...state, phase }),
+  timeOut: state => ({ ...state, phase: 'turn' }),
+  leave: state => ({ ...state, phase: 'over' }),
+  isOver: state => state.phase === 'over',
+  decision: state => state.phase,
+  claiming: state => state.phase === 'claims',
+  view: (state, _, nameOf) => ({ ...state, names: state.everyone.map(nameOf) }),
+};
+
+/** A new room where the host has picked the game above. */
+async function tallyRoom(...names: string[]) {
+  games.tally = tally as Game;
+  const room = await newRoom(...names);
+  room.clients[0].send({ type: 'pick', game: 'tally' });
+  for (const client of room.clients) await client.until('state', m => m.gameId === 'tally');
+  return room;
+}
+
+test('claims have their own timer, even with the turn timer off', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { clients: [ann, bo] } = await tallyRoom('Ann', 'Bo');
+    bo.send({ type: 'claimTimer', seconds: 5 });
+    assert.match((await bo.until('error')).message, /Only the host/);
+    for (const seconds of [0, 7, '5', undefined]) {
+      ann.send({ type: 'claimTimer', seconds });
+      assert.match((await ann.until('error')).message, /Choose a time/);
+    }
+    ann.send({ type: 'timer', seconds: 0 });
+    assert.equal((await ann.until('state', m => m.timer === 0)).claimTimer, 10);
+    ann.send({ type: 'claimTimer', seconds: 5 });
+    await ann.until('state', m => m.claimTimer === 5);
+
+    ann.send({ type: 'start' });
+    assert.equal((await ann.until('state', m => m.game)).clock, undefined);
+    ann.send({ type: 'claimTimer', seconds: 10 });
+    assert.match((await ann.until('error')).message, /already started/);
+    ann.send({ type: 'move', move: { phase: 'claims' } });
+    assert.deepEqual((await ann.until('state')).clock, { total: 5_000, left: 5_000 });
+    mock.timers.tick(5_000);
+    const after = await ann.until('state');
+    assert.deepEqual([after.game.phase, after.clock], ['turn', undefined]);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('picking a game sets its usual turn timer', async () => {
+  const { clients: [ann] } = await tallyRoom('Ann');
+  ann.send({ type: 'timer', seconds: 120 });
+  await ann.until('state', m => m.timer === 120);
+  ann.send({ type: 'pick', game: 'coup' });
+  assert.equal((await ann.until('state')).timer, 20);
+  ann.send({ type: 'pick', game: 'tally' });
+  assert.equal((await ann.until('state')).timer, 60);
+});
+
+test('a new game follows on from the last, and still knows who left', async () => {
+  const { code, clients: [ann, bo] } = await tallyRoom('Ann', 'Bo');
+  ann.send({ type: 'start' });
+  await ann.until('state', m => m.game);
+  bo.send({ type: 'leave' });
+  await ann.until('state', m => m.game?.phase === 'over');
+
+  // Cy comes and goes between games, so never plays.
+  const cy = await connect();
+  cy.send({ type: 'join', code, name: 'Cy' });
+  await cy.until('joined');
+  cy.send({ type: 'leave' });
+  await cy.until('left');
+
+  const dee = await connect();
+  dee.send({ type: 'join', code, name: 'Dee' });
+  await dee.until('joined');
+  for (const round of [2, 3]) {
+    ann.send({ type: 'start' });
+    const { game, players } = await ann.until('state', m => m.game?.round === round);
+    assert.deepEqual(game.names, ['Ann', 'Bo', 'Dee']);
+    assert.equal(players.length, 2);
+    ann.send({ type: 'move', move: { phase: 'over' } });
+    await ann.until('state', m => m.game.phase === 'over');
+  }
+
+  ann.send({ type: 'pick', game: 'tally' });
+  await ann.until('state', m => !m.game);
+  ann.send({ type: 'start' });
+  const { game } = await ann.until('state', m => m.game);
+  assert.deepEqual([game.round, game.names], [1, ['Ann', 'Dee']]);
 });
 
 test('another player hosts while the host is offline', async () => {
