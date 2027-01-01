@@ -186,7 +186,7 @@ function home() {
   };
   show(h('div', { className: 'home' },
     title(),
-    h('p', { className: 'lead' }, 'Games to play with friends. Join a room with its code, or create your own.'),
+    h('img', { className: 'photo', src: 'assets/entrance.jpg', alt: 'The entrance hallway of our apartment' }),
     seat && button(`Return to room ${seat.code}`, () => connect(), { className: 'primary' }),
     h('form', { onsubmit: e => { e.preventDefault(); enter('join'); } },
       h('label', { htmlFor: 'name' }, 'Your name (required)'), name,
