@@ -98,6 +98,9 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
 .invite { text-align: center; }
 .code { font-size: 3.5rem; font-weight: 900; line-height: 1; letter-spacing: .1em; }
 .roster li { display: flex; align-items: center; gap: .5rem; min-height: 3rem; border-bottom: 1px solid var(--line); }
+.timer { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; }
+.timer input { flex: 1; min-width: 0; max-width: 16rem; height: 2.75rem; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
+.timer b { min-width: 2.25rem; }
 .roster .tag { margin-right: auto; }
 
 /* Table */
@@ -163,7 +166,11 @@ button.pip .icon { width: 78%; } /* a guess */
 .dots span:nth-child(3) { animation-delay: .5s; }
 @keyframes dot { 0%, 15%, 100% { opacity: 0; } 40%, 80% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dots span { animation: none; } }
-.question { justify-self: center; padding: 0 .75rem .375rem; border-bottom: 1px solid var(--line); font-size: 1.125rem; font-weight: 600; line-height: 1.25; text-align: center; text-wrap: balance; }
+.clock { position: absolute; inset: -2px 1rem auto; height: 4px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: drain var(--total) linear calc(-1 * var(--gone)) both, hurry .3s calc(var(--total) - 5s - var(--gone)) forwards; }
+.question .clock { inset: auto 0 -2px; transform-origin: center; }
+@keyframes drain { to { transform: scaleX(0); } }
+@keyframes hurry { to { background: var(--danger); } }
+.question { position: relative; justify-self: center; padding: 0 .75rem .375rem; border-bottom: 1px solid var(--line); font-size: 1.125rem; font-weight: 600; line-height: 1.25; text-align: center; text-wrap: balance; }
 .answers { --size: 7rem; display: flex; justify-content: center; gap: .75rem; }
 .answers button { flex: 0 1 var(--size); min-width: 0; height: var(--size); padding: .25rem; border-radius: 1.25rem; display: grid; place-content: center; justify-items: center; text-align: center; font-size: min(1rem, 4.25vw); }
 .answers .label { flex-direction: column; gap: 0; }
@@ -246,7 +253,7 @@ button.pip .icon { width: 78%; } /* a guess */
   .rival .coins { justify-self: center; }
 
   .dock { min-height: 17.25rem; /* as tall as the action buttons, so the table keeps its size between turns */ grid-template-columns: 18rem minmax(0, 1fr); align-items: center; gap: 1.25rem; border: 1px solid var(--line); border-bottom: 0; border-radius: 1rem 1rem 0 0; margin: 0; }
-  .dock > :only-child { grid-column: 1 / -1; }
+  .dock > div:only-of-type { grid-column: 1 / -1; }
   .question { font-size: 1.25rem; }
   .answers { --size: 9rem; }
   .answers button { font-size: 1.125rem; }

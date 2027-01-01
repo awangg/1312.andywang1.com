@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { alive, apply, newGame, type Move, type State } from './engine.ts';
+import { alive, apply, newGame, timeOut, type Move, type State } from './engine.ts';
 
 const PING_MS = 30_000;
 const IDLE_ROOM_MS = 60 * 60_000;
+const TIMERS = [0, 10, 15, 20, 25, 30]; // seconds per decision; 0 is off
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no accidental words
 
 interface Seat {
@@ -20,7 +21,9 @@ interface Seat {
 interface Room {
   code: string;
   seats: Seat[];
-  game?: State;
+  game?: State; // change it with setGame
+  timer: number; // one of TIMERS
+  clock?: { total: number; endsAt: number; timeout: NodeJS.Timeout }; // in ms
   idleSince?: number;
 }
 
@@ -29,6 +32,7 @@ type Message =
   | { type: 'join'; code: string; name: string }
   | { type: 'rejoin'; code: string; token: string }
   | { type: 'start' }
+  | { type: 'timer'; seconds: number }
   | { type: 'remove'; player: string }
   | { type: 'leave' }
   | { type: 'move'; move: Move };
@@ -47,15 +51,44 @@ const playing = (room: Room) => room.game !== undefined && room.game.phase.name 
 /** The longest-seated player who is online, so a room never gets stuck without a host. */
 const hostOf = (room: Room) => active(room).find(s => s.socket) ?? active(room)[0];
 
+/** What is being decided. Stays the same while others answer, so one answer doesn't restart the clock. */
+const decision = ({ turn, phase, pending }: State) => JSON.stringify([turn, { ...phase, waiting: undefined }, pending]);
+
+function setGame(room: Room, game: State) {
+  const same = room.game && decision(room.game) === decision(game);
+  room.game = game;
+  if (same) return;
+  stopClock(room);
+  if (!room.timer || !playing(room)) return;
+  const total = room.timer * 1000;
+  const timeout = setTimeout(() => {
+    setGame(room, timeOut(room.game!));
+    broadcast(room);
+  }, total).unref();
+  room.clock = { total, endsAt: Date.now() + total, timeout };
+}
+
+function stopClock(room: Room) {
+  clearTimeout(room.clock?.timeout);
+  room.clock = undefined;
+}
+
+function deleteRoom(room: Room) {
+  stopClock(room);
+  rooms.delete(room.code);
+}
+
 /** Everything one player may see: no deck, tokens or other players' hands. */
 function view(room: Room, seat: Seat) {
-  const { game } = room;
+  const { game, clock } = room;
   return {
     type: 'state',
     code: room.code,
     you: seat.id,
     host: hostOf(room).id,
     players: active(room).map(s => ({ id: s.id, name: s.name, online: !!s.socket })),
+    timer: room.timer,
+    clock: clock && { total: clock.total, left: clock.endsAt - Date.now() }, // not a time of day, since devices disagree on it
     game: game && {
       players: game.players.map(p => ({
         id: p.id,
@@ -100,7 +133,7 @@ function removeSeat(room: Room, seat: Seat) {
   if (room.game) {
     seat.gone = true;
     const player = room.game.players.find(p => p.id === seat.id);
-    if (playing(room) && player && alive(player)) room.game = apply(room.game, seat.id, { type: 'forfeit' });
+    if (playing(room) && player && alive(player)) setGame(room, apply(room.game, seat.id, { type: 'forfeit' }));
   } else {
     room.seats = room.seats.filter(s => s !== seat);
   }
@@ -108,7 +141,7 @@ function removeSeat(room: Room, seat: Seat) {
   send(seat.socket, { type: 'left' });
   seat.socket = undefined;
   if (active(room).length) broadcast(room);
-  else rooms.delete(room.code);
+  else deleteRoom(room);
 }
 
 function newCode(): string {
@@ -128,7 +161,7 @@ function handle(socket: WebSocket, message: Message) {
   if (!here) {
     switch (message.type) {
       case 'create':
-        return addSeat(socket, { code: newCode(), seats: [] }, message.name);
+        return addSeat(socket, { code: newCode(), seats: [], timer: 20 }, message.name);
       case 'join':
         return addSeat(socket, findRoom(message.code), message.name);
       case 'rejoin': {
@@ -150,8 +183,14 @@ function handle(socket: WebSocket, message: Message) {
     case 'start':
       check(seat === hostOf(room), 'Only the host can start the game');
       check(!playing(room), 'The game has already started');
-      room.game = newGame(active(room).map(s => s.id));
+      setGame(room, newGame(active(room).map(s => s.id)));
       room.seats = active(room);
+      return broadcast(room);
+    case 'timer':
+      check(seat === hostOf(room), 'Only the host can change the timer');
+      check(!playing(room), 'The game has already started');
+      check(TIMERS.includes(message.seconds), 'Choose a time from the list');
+      room.timer = message.seconds;
       return broadcast(room);
     case 'remove': {
       check(seat === hostOf(room), 'Only the host can remove players');
@@ -164,7 +203,7 @@ function handle(socket: WebSocket, message: Message) {
     case 'move':
       check(room.game, 'The game has not started');
       check(message.move && typeof message.move === 'object', 'Invalid move');
-      room.game = apply(room.game, seat.id, message.move);
+      setGame(room, apply(room.game, seat.id, message.move));
       return broadcast(room);
   }
   throw new Error('You are already in a room');
@@ -224,7 +263,7 @@ setInterval(() => {
   }
   for (const room of rooms.values()) {
     if (room.seats.some(s => s.socket)) room.idleSince = undefined;
-    else if (Date.now() - (room.idleSince ??= Date.now()) > IDLE_ROOM_MS) rooms.delete(room.code);
+    else if (Date.now() - (room.idleSince ??= Date.now()) > IDLE_ROOM_MS) deleteRoom(room);
   }
 }, PING_MS).unref();
 
