@@ -5,6 +5,7 @@ const STACKS = 17; // in a wall
 const TALL = 4 / 3; // a tile's height for its width
 const SIDE = 14.6; // the inside of the diamond, in tile widths; the rest of each wall sticks out past the corner
 const EDGE = { top: 1.9, bottom: 2, side: 1.7 }; // kept clear for hands and sets, in tile widths
+const INFO = { width: 165, height: 90 }; // the box in the top left corner, in pixels
 
 const rad = degrees => degrees * Math.PI / 180;
 
@@ -30,88 +31,57 @@ function diamond(angle) {
 }
 
 /**
- * Spots for each seat's discards, in rows or columns that get shorter towards their corner of the diamond.
- * The diamond reaches `a` across and `b` up from its center. `grow` is how much of that each quarter may use, which can be
- * more than all of it, and `max` is where the hands along the edges begin.
+ * The biggest discards that fit, in a grid in the middle that is filled row by row.
+ * It can reach `max` from the center, and must not cover any of the `standing` points.
  */
-function pools({ a, b, grow, max }, size, left, right, split) {
-  const w = size * 1.05;
-  const t = size * TALL * 1.04;
-  const gap = size * .15;
-  /** How far a row can go to one side (-1 or 1) at a height, and a column up or down at a distance. */
-  const across = (side, y) => Math.min(max.x, a * (grow[y < 0 ? 'top' : 'bottom'][side] - Math.abs(y) / b));
-  const along = (side, x) => Math.min(max.y, b * (grow[side < 0 ? 'top' : 'bottom'][Math.sign(x)] - Math.abs(x) / a));
-  const rows = direction => {
-    const spots = [];
-    for (let near = split + direction * gap; ; near += direction * t) {
-      const far = near + direction * t;
-      const reach = side => Math.min(across(side, near), across(side, far));
-      const from = Math.max(-left, -reach(-1));
-      const to = Math.min(right, reach(1));
-      const n = Math.abs(far) > max.y ? 0 : Math.max(0, Math.floor((to - from) / w + 1e-6));
-      if (!n) return spots;
-      for (let i = 0; i < n; i++) spots.push([(from + to) / 2 + (i - (n - 1) / 2) * w, near + direction * t / 2]);
-    }
-  };
-  const columns = (start, direction) => {
-    const spots = [];
-    for (let near = start + 2 * gap; ; near += w) {
-      const up = along(-1, direction * (near + w));
-      const down = along(1, direction * (near + w));
-      const n = near + w > max.x ? 0 : Math.max(0, Math.floor((up + down) / t));
-      if (!n) return spots;
-      for (let i = 0; i < n; i++) spots.push([direction * (near + w / 2), (down - up) / 2 + (i - (n - 1) / 2) * t]);
-    }
-  };
-  return [rows(1), columns(right, 1), rows(-1), columns(left, -1)];
-}
-
-/** The biggest discards that fit. `needs` is how many spots each seat should have, or 0 if nobody sits there. */
-function fitPools(area, needs, biggest) {
-  const widths = [1.5, 2, 2.5, 3, 4, 5, 6.5]; // half of the rows' length, in tiles
-  for (let size = biggest; size > 6; size *= .95) {
-    for (const r of widths) {
-      for (const l of needs[1] && needs[3] ? [r] : widths) {
-        for (const up of needs[2] ? [0] : [0, .3, .6]) { // an empty seat leaves space for the others
-          const spots = pools(area, size, l * size * 1.05, r * size * 1.05, -up * area.b);
-          if (spots.every((s, i) => s.length >= needs[i])) return { size, spots };
-        }
-      }
+function fitPool(standing, max, needed, biggest) {
+  let size = biggest;
+  for (; size > 6; size *= .97) {
+    const w = size * 1.06;
+    const t = size * TALL * 1.05;
+    for (let rows = 2; rows * t / 2 <= max.y; rows++) {
+      const columns = Math.ceil(needed / rows);
+      const [x, y] = [columns * w / 2, rows * t / 2];
+      if (columns > 16 || x > max.x || standing.some(p => Math.abs(p.x) < x && Math.abs(p.y) < y)) continue;
+      return { size, spots: Array.from({ length: rows * columns }, (_, i) => [(i % columns + .5) * w - x, (Math.floor(i / columns) + .5) * t - y]) };
     }
   }
-  return { size: 6, spots: pools(area, 6, 24, 24, 0) };
+  return { size, spots: [] };
 }
 
-let last = {}; // reused, because the table is drawn much more often than this changes
+let last = {}; // reused, so the discards only move now and then
 
-/** `discards` is how many tiles each seat has thrown, or undefined if nobody sits there. `finished` is whose walls are used up. */
-export function layout(width, height, discards, finished) {
-  // Room for a few more than there are, so the tiles only change size now and then.
-  const needs = discards.map(n => n === undefined ? 0 : Math.max(8, Math.ceil((n + 1) / 4) * 4));
-  const key = JSON.stringify([width, height, needs, finished]);
-  if (last.key === key) return last;
+/** `discards` is how many tiles are on the table, and `stacked` how many are in each stack of each seat's wall. */
+export function layout(width, height, discards, stacked) {
+  const needed = Math.max(24, Math.ceil(discards / 12) * 12); // room for a few more than there are
+  const key = JSON.stringify([width, height, needed]);
+  const left = stacked.flat().reduce((sum, n) => sum + n, 0);
+  if (last.key === key && left <= last.left) return last; // what fit still does, until the next deal
   let best;
   for (let angle = 45; angle >= 30; angle--) {
     const d = diamond(angle);
     const unit = Math.min(width / (d.width + 2 * EDGE.side), height / (d.height + EDGE.top + EDGE.bottom));
     const area = unit * unit * d.a * d.b;
-    if (!best || area > best.area) best = { ...d, angle, unit, area };
+    if (!best || area > best.area) best = { ...d, unit, area };
   }
-  const { a, b, angle, unit, walls } = best;
-  const inside = 1 - .45 / (a * Math.sin(rad(angle))); // so discards don't touch the walls
-  const [bottom, right, top, left] = finished.map(f => f ? 1.5 : inside); // a used up wall leaves its space to them
-  const area = {
-    a: a * unit,
-    b: b * unit,
-    grow: { top: { '-1': top, 1: right }, bottom: { '-1': left, 1: bottom } }, // each wall is on its owner's right
-    max: { x: width / 2 - (EDGE.side + .3) * unit, y: height / 2 - (Math.max(EDGE.top, EDGE.bottom) + .3) * unit },
-  };
+  const { unit, walls } = best;
+  const shift = (EDGE.top - EDGE.bottom) / 2 * unit;
+
+  // The inner edge of each stack still there, and a bit more so that nothing touches it.
+  const standing = walls.flatMap(({ x, y, degrees }, seat) => stacked[seat].flatMap((n, i) => !n ? [] : [i, i + .5, i + 1].map(along => ({
+    x: (x + along * Math.cos(rad(degrees)) - .35 * Math.sin(rad(degrees))) * unit,
+    y: (y + along * Math.sin(rad(degrees)) + .35 * Math.cos(rad(degrees))) * unit,
+  }))));
+  const info = { x: INFO.width - width / 2, y: INFO.height - height / 2 - shift }; // the corner of it nearest the middle
+  const max = { x: width / 2 - (EDGE.side + .3) * unit, y: height / 2 - (Math.max(EDGE.top, EDGE.bottom) + .3) * unit };
   return last = {
     key,
+    left,
     unit,
-    shift: (EDGE.top - EDGE.bottom) / 2 * unit,
+    set: Math.max(1.15 * unit, Math.min(20, height / 21)),
+    shift,
     walls: walls.map(w => ({ x: w.x * unit, y: w.y * unit, degrees: w.degrees })),
-    pools: fitPools(area, needs, 2.1 * unit),
+    pool: fitPool([...standing, info], max, needed, 1.5 * unit),
   };
 }
 

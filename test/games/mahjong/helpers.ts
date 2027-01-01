@@ -28,18 +28,18 @@ export function game(hands: Record<string, string>, { flipped = '6z', melds = {}
     id,
     hand: take(hands[id]),
     melds: (melds[id] ?? []).map(([type, tiles, from]) => ({ type, tiles: take(tiles), ...(from && { from }) })),
-    discards: [] as Tile[],
     gone: false,
   }));
   const first = take(next);
   const end = take(last);
   const middle = [...left];
-  if (wall !== undefined) players.at(-1)!.discards.push(...middle.splice(wall - first.length - end.length));
+  const discards = wall === undefined ? [] : middle.splice(wall - first.length - end.length);
   const wild = { 8: 0, 17: 9, 26: 18, 33: 27 }[flip >> 2] ?? (flip >> 2) + 1;
   return {
     players,
     dealer: ids.indexOf(dealer),
     turn: 0,
+    discards,
     dice: [1, 2],
     die: 0,
     start: 35,

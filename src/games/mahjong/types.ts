@@ -82,13 +82,13 @@ export interface View {
     name: string;
     count: number; // tiles in hand
     melds: Meld[];
-    discards: Tile[]; // without claimed ones
     gone: boolean;
-    hand?: Tile[]; // only your own
+    hand?: Tile[]; // only your own, until the hand is over
   }[];
   dealer: string;
   turn: string; // during claims, whoever discarded
   drawn?: Tile; // what you just drew, on your own turn
+  discards: Tile[]; // everyone's, oldest first, without claimed ones
   dice: [number, number];
   die?: 0 | 1; // missing until picked, as are flipped and wild
   flipped?: Tile;
@@ -104,6 +104,6 @@ export interface View {
   moves: number; // goes up with every move, so events are only shown once
   scores: {
     players: { id: string; name: string }[]; // everyone who has played, even if they left
-    hands: { dealer: string; winner?: string; points: Record<string, number> }[]; // only who played it
+    hands: { dealer: string; result?: Result; points: Record<string, number> }[]; // points for only who played it
   };
 }

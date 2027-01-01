@@ -336,6 +336,13 @@ function about(g, unavailable) {
 // Turning or resizing the screen can change whether a game fits.
 largeScreen.addEventListener('change', () => { if (state) render(); });
 
+// Clicking outside a dialog closes it. The space around one counts as the dialog itself, so compare positions.
+document.addEventListener('click', e => {
+  if (e.target.tagName !== 'DIALOG' || !e.target.open) return;
+  const { left, right, top, bottom } = e.target.getBoundingClientRect();
+  if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) e.target.close();
+});
+
 /** A bar that shrinks as time runs out. Redrawing it picks up where it was. */
 export function clock() {
   if (!state.clock) return;

@@ -28,6 +28,7 @@ src/
     coup/
       index.ts       connects the Coup engine to the Game interface
       engine.ts      the rules
+    mahjong/         the same, plus score.ts for winning hands and RULES.md for the house rules
 public/              plain HTML, CSS and JavaScript, with no build step
   index.html
   shell.js           connection, home screen, lobby, game picker and room controls
@@ -36,12 +37,14 @@ public/              plain HTML, CSS and JavaScript, with no build step
     coup/
       client.js      the table and controls
       style.css
+    mahjong/
   assets/            images, in a folder per game
 test/
   server.test.ts     rooms and connections, over real WebSockets
   games/
     coup/
       engine.test.ts
+    mahjong/         also plays whole random hands
 ```
 
 A few rules keep the games separate:
