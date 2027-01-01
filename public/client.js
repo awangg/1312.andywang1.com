@@ -413,13 +413,13 @@ const lobby = () => h('section', { className: 'lobby' },
   ),
 );
 
-// Where each rival sits on wide screens, clockwise from your left.
+// Where everyone sits on wide screens: you, then your rivals clockwise. Only full tables seat you below the log.
 const SEATS = {
-  1: ['top'],
   2: ['left', 'right'],
   3: ['left', 'top', 'right'],
   4: ['left', 'top-left', 'top-right', 'right'],
-  5: ['left', 'top-left', 'top', 'top-right', 'right'],
+  5: ['bottom', 'left', 'top-left', 'top-right', 'right'],
+  6: ['bottom', 'left', 'top-left', 'top', 'top-right', 'right'],
 };
 
 /** A bar that shrinks as time runs out. Redrawing it picks up where it was. */
@@ -436,6 +436,7 @@ function table(g) {
   const me = g.players.find(p => p.id === state.you);
   const at = g.players.indexOf(me);
   const rivals = [...g.players.slice(at + 1), ...g.players.slice(0, Math.max(at, 0))]; // in turn order after you
+  const [mine, ...theirs] = SEATS[g.players.length];
   return [
     h('div', { className: 'table' },
       h('section', { className: 'news' },
@@ -443,7 +444,7 @@ function table(g) {
         waitingOn(g),
         h('ol', { className: 'feed' }, feed.filter((line, i) => i > 0 || plain(line) !== plain(headline(g))).map(line => h('li', {}, rich(line)))),
       ),
-      h('section', { className: 'rivals', ariaLabel: 'Other players' }, rivals.map((p, i) => rival(g, p, SEATS[rivals.length]?.[i]))),
+      h('section', { className: 'rivals', ariaLabel: 'Other players' }, rivals.map((p, i) => rival(g, p, theirs[i])), me && mySeat(g, me, mine)),
     ),
     h('section', { className: 'dock', ariaLabel: 'Your cards and moves' },
       me && h('div', {}, hand(g, me)),
@@ -471,6 +472,16 @@ function rival(g, p, seatName) {
       p.lost.map(role => h('span', { className: `pip lost ${role}`, title: `Lost the ${ROLES[role].name}` }, icon(role), h('span', { className: 'sr-only' }, `Lost the ${ROLES[role].name}`))),
     ),
     coinPile(p.coins),
+  );
+}
+
+/** Your own place at the table. Only for show on wide screens: the panel below has the same cards, with names. */
+function mySeat(g, me, seatName) {
+  const card = (role, lost) => h('span', { className: `pip ${role} ${lost}` }, icon(role));
+  return h('div', { className: `me seat-${seatName} ${g.turn === me.id && inGame() ? 'turn' : ''}`, ariaHidden: 'true' },
+    h('span', { className: `who ${playerColor(me.id)}` }, me.cards ? 'You' : h('s', {}, 'You')),
+    h('span', { className: 'pips' }, me.hand.map(role => card(role, '')), me.lost.map(role => card(role, 'lost'))),
+    coinPile(me.coins),
   );
 }
 
