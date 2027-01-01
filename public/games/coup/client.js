@@ -2,7 +2,7 @@
 
 import { button, clock, h, move, nameOf, plain, playerColor, render, rich, roster, state, verb, who } from '../../shell.js';
 
-// Each role's picture is assets/<role>.svg, next to this file.
+// Each role's picture is assets/coup/<role>.svg.
 const ROLES = {
   duke: { name: 'Duke', does: 'Takes 3 coins with Tax.', stops: 'Blocks foreign aid.' },
   assassin: { name: 'Assassin', does: 'Pays 3 coins to make someone lose a card.', stops: 'Blocks nothing.' },
@@ -31,7 +31,7 @@ const guessDialog = h('dialog', {});
 guessDialog.setAttribute('closedby', 'any'); // a tap outside closes it
 document.body.append(guessDialog);
 
-const icon = name => h('img', { className: 'icon', src: `games/coup/assets/${name}.svg`, alt: '' });
+const icon = name => h('img', { className: 'icon', src: `assets/coup/${name}.svg`, alt: '' });
 
 const the = role => ({ role, text: ROLES[role].name });
 
@@ -236,7 +236,7 @@ const coinText = n => `${n} ${n === 1 ? 'coin' : 'coins'}`;
 /** Phones show the count as text; larger screens show coins, with every five as a stack (see style.css). */
 const coinPile = n => h('span', { className: `coins ${n ? '' : 'none'}` },
   h('span', { className: 'pile' }, [...Array(Math.floor(n / 5)).fill('stack'), ...Array(n % 5).fill('coin')].map(name =>
-    h('img', { className: name, src: `games/coup/assets/${name}.svg`, alt: '' }))),
+    h('img', { className: name, src: `assets/coup/${name}.svg`, alt: '' }))),
   h('span', { className: 'count' }, coinText(n)),
 );
 
