@@ -1,5 +1,5 @@
 services:
-  putsch:
+  games:
     build: .
     init: true # so the server stops promptly
     restart: unless-stopped
