@@ -124,7 +124,6 @@ button.pip .icon { width: 78%; } /* a guess */
 }
 
 .news { display: grid; gap: .375rem; align-content: start; flex: 1; }
-.news h2 { padding-bottom: .375rem; border-bottom: 1px solid var(--line); }
 /* A fixed-size log: new lines are written at the bottom, and push older ones up if it is full */
 .feed { display: flex; flex-direction: column-reverse; height: 6rem; overflow: hidden; padding-top: .5rem; mask: linear-gradient(transparent, #000 .75rem); color: var(--muted); font-size: .875rem; }
 .feed li { padding-block: .25rem; }
@@ -215,7 +214,7 @@ button.pip .icon { width: 78%; } /* a guess */
   }
   .news { grid-area: 2 / 2; display: flex; flex-direction: column; align-self: center; height: min(100%, 18rem); overflow: hidden; padding: .75rem 1rem; border-radius: .75rem; background: var(--tan); text-align: center; }
   .news .feed { flex: 1; height: auto; min-height: 0; color: #4d3520; }
-  .news h2, .news .feed li + li { border-color: #c9a67a; }
+  .news .feed li + li { border-color: #c9a67a; }
   .news .contessa { --role: #943f06; } /* a touch darker, to read on tan */
   .table .rivals { --seat: 5.75rem; --pip: clamp(2.5rem, min((50cqh - var(--seat)) / 1.3, 14cqw), 13rem); display: contents; } /* --seat: height of a name, coins and gaps */
   .seat-left { grid-area: 2 / 1; }
