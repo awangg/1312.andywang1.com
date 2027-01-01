@@ -36,7 +36,7 @@ public/              plain HTML, CSS and JavaScript, with no build step
     coup/
       client.js      the table and controls
       style.css
-      assets/
+  assets/            images, in a folder per game
 test/
   server.test.ts     rooms and connections, over real WebSockets
   games/
@@ -55,7 +55,7 @@ A few rules keep the games separate:
 1. Write the rules in `src/games/<game>/engine.ts`, with tests in `test/games/<game>/`.
 2. Implement `Game` in `src/games/<game>/index.ts`. Take care with `view`, which decides what each player can see.
 3. Add it to `src/games/index.ts`.
-4. Build its screens in `public/games/<game>/`.
+4. Build its screens in `public/games/<game>/`, with images in `public/assets/<game>/`.
 
 There is no game picker yet, so the server and the shell also need a change to offer a second game.
 

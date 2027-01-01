@@ -209,8 +209,8 @@ export const server = createServer(async (req, res) => {
   const file = path === '/' ? 'index.html' : path.slice(1);
   const type = TYPES[extname(file)];
   try {
-    // Only plain file names, at the top level or in assets/, so path traversal is impossible.
-    check(type && /^(assets\/)?[\w-]+\.\w+$/.test(file), 'Not found');
+    // Only plain file and folder names, and folder names have no dots, so path traversal is impossible.
+    check(type && /^([\w-]+\/)*[\w-]+\.\w+$/.test(file), 'Not found');
     const body = await readFile(new URL(`../public/${file}`, import.meta.url));
     res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(body);
   } catch {
