@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACTIONS, ROLES, alive, apply, newGame, timeOut, type Action, type Move, type Role, type State } from '../src/engine.ts';
+import { ACTIONS, ROLES, alive, apply, newGame, timeOut, type Action, type Move, type Role, type State } from '../../../src/games/coup/engine.ts';
 
 /** A game on a's turn with the given hands; the deck holds the remaining cards. */
 function game(hands: Record<string, Role[]>, coins = 2): State {
