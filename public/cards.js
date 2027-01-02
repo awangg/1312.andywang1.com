@@ -2,7 +2,7 @@
 // The pictures are assets/cards/<suit>-<rank>.svg and back-<color>.svg. Clubs are green and diamonds are blue.
 // The fronts are recolored from Dmitry Fomin's "English pattern playing cards deck" on Wikimedia Commons (CC0).
 
-import { h } from './shell.js';
+import { h } from './dom.js';
 
 const SUITS = ['clubs', 'diamonds', 'hearts', 'spades'];
 const NAMES = { 1: 'ace', 11: 'jack', 12: 'queen', 13: 'king' };

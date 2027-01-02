@@ -1,6 +1,6 @@
 // What the tiles are called and how they look. Tiles are numbers 0-135, four of each kind in a row.
 
-import { h } from '../../shell.js';
+import { h } from '../../kit.js';
 
 const SUITS = ['discs', 'sticks', 'wan'];
 const HONORS = [
