@@ -37,11 +37,11 @@ h2 { font-size: 1.25rem; line-height: 1.25; text-wrap: balance; }
 }
 
 /* Phones, and windows too small to play in, only get a message. Everything behind it carries on.
-   Not while typing, since the keyboard makes the window shorter on some tablets */
+   Not while typing a name or room code, since the keyboard makes the window shorter on some tablets */
 #small { display: none; }
 @media (width < 44rem) or (height < 30rem) {
-  body:not(:has(input:focus)) > * { display: none !important; }
-  body:not(:has(input:focus)) > #small { display: grid !important; place-content: center; gap: 1rem; min-height: 100dvh; padding: 1.5rem; text-align: center; text-wrap: balance; }
+  body:not(:has(form input:focus)) > * { display: none !important; }
+  body:not(:has(form input:focus)) > #small { display: grid !important; place-content: center; gap: 1rem; min-height: 100dvh; padding: 1.5rem; text-align: center; text-wrap: balance; }
 }
 
 /* Controls */
