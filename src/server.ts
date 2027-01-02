@@ -6,6 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { addressOf, isOurs } from './address.ts';
 import type { Game } from './game.ts';
 import { games } from './games/index.ts';
+import { Refusal, check } from './lib/check.ts';
 
 const PING_MS = 30_000;
 const MAX_ROOMS = 3;
@@ -60,10 +61,6 @@ const seated = new Map<WebSocket, { room: Room; seat: Seat }>();
 const addresses = new WeakMap<WebSocket, string>();
 const wrongCodes = new Map<string, number>(); // by address, in the current minute
 
-function check(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new Error(message);
-}
-
 function send(socket: WebSocket | undefined, message: object) {
   if (socket && socket.bufferedAmount > MAX_UNREAD) socket.terminate();
   else socket?.send(JSON.stringify(message));
@@ -96,15 +93,21 @@ function stopClock(room: Room) {
   room.clock = undefined;
 }
 
-/** Runs something no player asked for. If a bug in the game makes it fail, only that game ends, not the whole server. */
+/** Runs something the game has no reason to refuse, so any error is a bug in it. */
 function guard(room: Room, run: () => void) {
   try {
     run();
   } catch (error) {
-    console.error(`${room.gameId} failed:`, error);
-    backToLobby(room);
-    broadcast(room);
+    fail(room, error);
   }
+}
+
+/** After a bug in a game, ends only that game, so that the room and the server can carry on. */
+function fail(room: Room, error: unknown) {
+  console.error(`${room.gameId} failed:`, error);
+  backToLobby(room);
+  broadcast(room);
+  for (const s of active(room)) send(s.socket, { type: 'error', message: 'Something went wrong, so the game ended' });
 }
 
 function backToLobby(room: Room) {
@@ -144,9 +147,15 @@ function view(room: Room, seat: Seat) {
 }
 
 function broadcast(room: Room) {
+  if (room.state === undefined) return sendViews(room);
+  guard(room, () => sendViews(room));
+}
+
+function sendViews(room: Room) {
   const history = room.state === undefined ? undefined : gameOf(room)!.history?.(room.state);
-  for (const seat of active(room)) {
-    send(seat.socket, { ...view(room, seat), ...(history !== seat.history && { history }) });
+  const views = active(room).map(seat => ({ seat, view: view(room, seat) })); // all of them first, in case one fails
+  for (const { seat, view } of views) {
+    send(seat.socket, { ...view, ...(history !== seat.history && { history }) });
     seat.history = history;
   }
 }
@@ -174,7 +183,7 @@ function addSeat(socket: WebSocket, room: Room, name: unknown) {
 function removeSeat(room: Room, seat: Seat) {
   if (seat.played) {
     seat.gone = true;
-    if (playing(room)) setState(room, gameOf(room)!.leave(room.state, seat.id));
+    guard(room, () => { if (playing(room)) setState(room, gameOf(room)!.leave(room.state, seat.id)); });
   } else {
     room.seats = room.seats.filter(s => s !== seat);
   }
@@ -191,6 +200,16 @@ function newCode(): string {
 }
 
 const findRoom = (code: unknown) => rooms.get(String(code).trim().toUpperCase());
+
+/** Only checks that it is an object. Its fields come straight from the browser, so check them wherever they are used. */
+function parse(data: string): Message {
+  let message;
+  try {
+    message = JSON.parse(data);
+  } catch {}
+  check(message && typeof message === 'object', 'Invalid message');
+  return message;
+}
 
 function handle(socket: WebSocket, message: Message) {
   const here = seated.get(socket);
@@ -222,7 +241,7 @@ function handle(socket: WebSocket, message: Message) {
         return sit(socket, room, seat);
       }
     }
-    throw new Error('Join a room first');
+    throw new Refusal('Join a room first');
   }
 
   const { room, seat } = here;
@@ -282,7 +301,7 @@ function handle(socket: WebSocket, message: Message) {
       setState(room, gameOf(room)!.apply(room.state, seat.id, message.move));
       return broadcast(room);
   }
-  throw new Error('You are already in a room');
+  throw new Refusal('You are already in a room');
 }
 
 const TYPES: Record<string, string> = {
@@ -368,10 +387,14 @@ sockets.on('connection', (socket, req) => {
   socket.on('pong', () => unanswered.delete(socket));
   socket.on('message', data => {
     if (!allowed()) return socket.terminate();
+    const room = seated.get(socket)?.room;
     try {
-      handle(socket, JSON.parse(data.toString()));
+      handle(socket, parse(data.toString()));
     } catch (error) {
-      send(socket, { type: 'error', message: (error as Error).message });
+      if (error instanceof Refusal) return send(socket, { type: 'error', message: error.message });
+      if (room) return fail(room, error);
+      console.error('A message failed:', error);
+      send(socket, { type: 'error', message: 'Something went wrong' });
     }
   });
   socket.on('close', () => {
@@ -379,7 +402,7 @@ sockets.on('connection', (socket, req) => {
     if (!here) return;
     seated.delete(socket);
     here.seat.socket = undefined;
-    guard(here.room, () => broadcast(here.room));
+    broadcast(here.room);
   });
 });
 

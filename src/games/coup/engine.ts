@@ -1,4 +1,5 @@
-import { random as secure } from '../../random.ts';
+import { check } from '../../lib/check.ts';
+import { below, secure, shuffle, type Random } from '../../lib/random.ts';
 
 export const ROLES = ['duke', 'assassin', 'captain', 'ambassador', 'contessa'] as const;
 export type Role = (typeof ROLES)[number];
@@ -55,20 +56,6 @@ export type Move =
   | { type: 'exchange'; keep: number[] } // indexes into hand
   | { type: 'forfeit' }; // legal at any time
 
-type Random = () => number;
-
-function check(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new Error(message);
-}
-
-function shuffle<T>(items: T[], random: Random): T[] {
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [items[i], items[j]] = [items[j], items[i]];
-  }
-  return items;
-}
-
 export const alive = (p: Player) => p.hand.length > 0;
 const find = (s: State, id?: string) => s.players.find(p => p.id === id);
 const others = (s: State, id: string) => s.players.filter(p => alive(p) && p.id !== id).map(p => p.id);
@@ -78,7 +65,7 @@ export function newGame(ids: string[], random: Random = secure): State {
   check(new Set(ids).size === ids.length, 'Player ids must be unique');
   const deck = shuffle([...ROLES, ...ROLES, ...ROLES], random);
   const players = ids.map(id => ({ id, coins: 2, hand: deck.splice(-2), lost: [] }));
-  return { players, deck, turn: Math.floor(random() * ids.length), phase: { name: 'action' } };
+  return { players, deck, turn: below(ids.length, random), phase: { name: 'action' } };
 }
 
 /** Returns the state after a move, leaving the input untouched. Throws if the move is illegal. */
@@ -166,18 +153,17 @@ export function apply(state: State, playerId: string, move: Move, random: Random
 /** Makes the default choice for whoever the game is waiting on. */
 export function timeOut(state: State, random: Random = secure): State {
   const { phase, players, turn } = state;
-  const pick = (n: number) => Math.floor(random() * n);
   const actor = players[turn];
   switch (phase.name) {
     case 'action': {
       const targets = others(state, actor.id);
       const move: Move = actor.coins >= 10
-        ? { type: 'action', action: 'coup', target: targets[pick(targets.length)] }
+        ? { type: 'action', action: 'coup', target: targets[below(targets.length, random)] }
         : { type: 'action', action: 'income' };
       return apply(state, actor.id, move, random);
     }
     case 'lose':
-      return apply(state, phase.player, { type: 'lose', card: pick(find(state, phase.player)!.hand.length) }, random);
+      return apply(state, phase.player, { type: 'lose', card: below(find(state, phase.player)!.hand.length, random) }, random);
     case 'exchange':
       return apply(state, actor.id, { type: 'exchange', keep: actor.hand.slice(0, -2).map((_, i) => i) }, random);
     case 'over':
