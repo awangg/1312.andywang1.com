@@ -279,20 +279,12 @@ function showScores() {
   scoreDialog.showModal();
 }
 
-/** A table of tiles can't be read at this size, so phones get this instead. */
-const phone = () => h('section', { className: 'notice' },
-  h('div', { className: 'tiles' }, [27, 31, 18].map(kind => faceOf(kind, { alt: '' }))), // east, hong zhong, 1 of wan
-  h('h2', {}, 'Mahjong needs a bigger screen'),
-  h('p', {}, 'There are too many tiles to fit on a phone. Play on a tablet or a computer.'),
-);
-
 export default {
   title: 'Mahjong',
   tagline: 'Draw and discard tiles to build a winning hand.',
   icon: 'assets/mahjong/hong_zhong.svg',
   minPlayers: 3,
   maxPlayers: 4,
-  largeScreen: true,
   settings: [
     { id: 'wilds', label: 'Wild cards', info: 'One kind of tile can stand for any other. Recommended with special hands, which are hard to make without it.' },
     { id: 'specialHands', label: 'Special hands', info: '大胡 (da hu) for +10 and 半大胡 (ban da hu) for +5, including seven pairs. Without them, only four sets and a pair win.' },
@@ -304,7 +296,6 @@ export default {
     { label: 'Full', settings: { wilds: true, specialHands: true, gang: true, anyPair: false } },
   ],
   leaveWarning: 'Your tiles will be thrown for you, and you still pay if you lose this hand.',
-  phone,
   isOver,
   update,
   reset() {

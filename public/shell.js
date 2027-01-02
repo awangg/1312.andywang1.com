@@ -5,8 +5,6 @@
 // client.js may import from this file, and its default export has:
 //   title, tagline, icon      shown in the game picker
 //   minPlayers, maxPlayers
-//   largeScreen               true if it can't be played on a phone
-//   phone(game)               the elements phones get instead of the table, if largeScreen
 //   comingSoon                true to list it without letting anyone choose it; it then needs nothing below
 //   leaveWarning              what leaving mid-game costs you
 //   settings                  the host's switches, if the server has any: [{ id, label, info }], info being a line about it
@@ -17,6 +15,7 @@
 //   headline(game)            what is happening now, as a line (see `who`)
 //   table(game)               the elements to draw during and after a game
 //   help()                    the elements of the rules
+// Screens are always at least 44rem by 30rem: style.css covers the site with a message on anything smaller.
 // Here `game` is the server's view of the game, state.game. Its players must each have an id and a name.
 // state.history is what the game keeps from one game to the next, if it keeps anything.
 
@@ -25,8 +24,6 @@ const app = $('app');
 
 const SITE = '1312';
 const GAMES = ['coup', 'mahjong']; // folders in public/games/, in the order the picker lists them
-// Phones are narrow upright and short on their side. The width matches the tablet layout in style.css.
-const largeScreen = matchMedia('(min-width: 44rem) and (min-height: 30rem)');
 
 const games = {}; // the loaded game modules, by id
 const styles = {}; // the <link>s to their stylesheets, by id
@@ -155,7 +152,7 @@ function toast(text) {
   toastTimer = setTimeout(() => ($('toast').textContent = ''), 4000);
 }
 
-// Phones drop sockets silently while asleep, so start fresh after a long absence.
+// Tablets drop sockets silently while asleep, so start fresh after a long absence.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = Date.now();
   else if (state && (ws.readyState !== WebSocket.OPEN || Date.now() - hiddenAt > 30_000)) connect();
@@ -235,7 +232,7 @@ function elsewhere() {
 
 export function render() {
   const { game: g } = state;
-  show(topBar(), !g ? lobby() : tooSmall(game) ? phoneScreen(g) : game.table(g));
+  show(topBar(), !g ? lobby() : game.table(g));
   if ($('room').open) roomPanel();
   $('live').textContent = g ? plain(game.headline(g)) : `${state.players.length} in the room. ${game ? `The game is ${game.title}` : choosing()}`;
 }
@@ -350,7 +347,6 @@ const lobby = () => h('section', { className: 'lobby' },
 // --- Choosing a game ---
 
 const pick = id => send({ type: 'pick', game: id });
-const tooSmall = g => g.largeScreen && !largeScreen.matches;
 const choosing = () => `${nameOf(state.host, null)} ${state.host === state.you ? 'are' : 'is'} choosing a game…`;
 
 const picker = () => h('div', {},
@@ -361,17 +357,13 @@ const picker = () => h('div', {},
   })),
 );
 
-/** Instead of the table. The host may be on a phone, so the buttons after a game are still here. */
-const phoneScreen = g => [game.phone(g), !inGame() && h('section', { className: 'after' }, roster('Play again'))];
-
 /** The game everyone is about to play. */
-const gameCard = g => h('section', { className: 'game' }, about(g),
-  tooSmall(g) && h('p', { className: 'warning' }, 'This screen is too small for this game. Join from a tablet or a computer to play.'));
+const gameCard = g => h('section', { className: 'game' }, about(g));
 
 /** What a game is, and what it needs. */
 function about(g, unavailable) {
   const { minPlayers: min, maxPlayers: max } = g;
-  const needs = [min === max ? `${min} players` : `${min}–${max} players`, g.largeScreen && 'Tablet or larger screen', unavailable];
+  const needs = [min === max ? `${min} players` : `${min}–${max} players`, unavailable];
   return [
     h('img', { className: 'art', src: g.icon, alt: '' }),
     h('span', { className: 'about' },
@@ -381,9 +373,6 @@ function about(g, unavailable) {
     ),
   ];
 }
-
-// Turning or resizing the screen can change whether a game fits.
-largeScreen.addEventListener('change', () => { if (state) render(); });
 
 // Clicking outside a dialog closes it. The space around one counts as the dialog itself, so compare positions.
 document.addEventListener('click', e => {
