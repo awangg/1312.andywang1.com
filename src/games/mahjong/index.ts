@@ -1,6 +1,6 @@
 import type { Game } from '../../game.ts';
-import { apply, leave, newGame, timeOut, type Phase, type State } from './engine.ts';
-import type { Move, View, ViewPhase } from './types.ts';
+import { FULL, apply, leave, newGame, timeOut, type Phase, type State } from './engine.ts';
+import type { Move, Rules, View, ViewPhase } from './types.ts';
 
 /** Says who has answered a discard, but not what they answered. */
 function viewPhase(phase: Phase): ViewPhase {
@@ -13,7 +13,8 @@ export const mahjong: Game<State, Move> = {
   maxPlayers: 4,
   turnTimer: { choices: [0, 30, 60, 120], default: 60 },
   claimTimer: { choices: [5, 10, 15, 20], default: 10 },
-  newGame: (players, previous) => newGame(players, previous),
+  settings: { ...FULL },
+  newGame: (players, previous, settings) => newGame(players, previous, settings as Rules | undefined),
   apply,
   timeOut,
   leave,
@@ -40,6 +41,7 @@ export const mahjong: Game<State, Move> = {
     turn: state.players[state.turn].id,
     ...(state.players[state.turn].id === player && { drawn: state.drawn }),
     discards: state.discards,
+    rules: state.rules,
     dice: state.dice,
     die: state.die,
     flipped: state.flipped,

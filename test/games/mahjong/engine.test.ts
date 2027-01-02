@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { apply, leave, newGame, timeOut, type State } from '../../../src/games/mahjong/engine.ts';
 import { mahjong } from '../../../src/games/mahjong/index.ts';
 import type { Move, Tile, View } from '../../../src/games/mahjong/types.ts';
-import { game, kinds } from './helpers.ts';
+import { SIMPLE, game, kinds } from './helpers.ts';
 
 const pass: Move = { type: 'pass' };
 const hu: Move = { type: 'hu' };
@@ -52,6 +52,34 @@ test('the deal gives 13 tiles each and the dealer 14, then flips one', () => {
   assert.throws(() => newGame(['a', 'b']), /3 or 4/);
   assert.throws(() => newGame(['a', 'b', 'c', 'd', 'e']), /3 or 4/);
   assert.throws(() => newGame(['a', 'a', 'b']), /unique/);
+});
+
+test('without wilds nothing is flipped, and the kind that would be wild is an ordinary tile', () => {
+  const s = newGame(['a', 'b', 'c'], undefined, SIMPLE);
+  const dealt = apply(s, current(s), { type: 'pickDie', die: 0 });
+  assert.deepEqual([dealt.flipped, dealt.wild, dealt.front], [undefined, undefined, 40]);
+  assert.equal(dealt.wall[0], s.wall[40]);
+  const bai = game({ a: JUNK.replace('1234z', '1237z'), b: JUNK, c: JUNK }, { rules: SIMPLE });
+  assert.equal(phase(play(bai, ['a', ['discard', '7z']]), 'claims').tile >> 2, 33);
+});
+
+test('without gangs there is no way to make one', () => {
+  const refused = (s: State, id: string, tiles: string) => assert.throws(() => play(s, [id, ['gang', tiles]]), /without gangs/);
+  refused(game({ a: '2222d 47d 258b 258c 12z', b: JUNK, c: JUNK }, { rules: SIMPLE }), 'a', '2222d');
+  refused(game({ a: '2d 47d 258b 258c 12z', b: JUNK, c: JUNK }, { rules: SIMPLE, melds: { a: [['peng', '222d', 'b']] } }), 'a', '2d');
+  const thrown = play(game({ a: JUNK + ' 9d', b: '999d 47d 258b 258c 12z', c: JUNK }, { rules: SIMPLE }), ['a', ['discard', '9d']]);
+  refused(thrown, 'b', '999d');
+  assert.equal(current(play(thrown, ['b', ['peng', '99d']], ['c', pass])), 'b');
+});
+
+test('simple rules win with any pair, and the next hand can change them', () => {
+  const s = game({ a: '123d 456d 789b 222c 33z', b: JUNK, c: JUNK }, { rules: SIMPLE });
+  const over = play(s, ['a', hu]);
+  assert.deepEqual(over.scores.hands[0].points, { a: 8, b: -4, c: -4 });
+  assert.equal(apply({ ...s, rules: { ...SIMPLE, anyPair: false } }, 'a', hu).events[0].type, 'falseHu');
+  const again = newGame(['a', 'b', 'c'], over);
+  assert.equal(again.rules.wilds, true);
+  assert.equal(again.scores.hands.length, 1);
 });
 
 test('the wild is the kind after the flipped tile, wrapping within a suit and the honors', () => {

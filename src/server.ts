@@ -38,6 +38,7 @@ interface Room {
   state?: unknown; // of the current or last game, so only set if gameId is; change it with setState
   turnTimer?: number; // in seconds, from the game's choices, like claimTimer; 0 is off
   claimTimer?: number;
+  settings?: Record<string, boolean>; // all of the game's, if it has any
   clock?: { total: number; endsAt: number; timeout: NodeJS.Timeout }; // in ms
   idleSince?: number;
 }
@@ -49,6 +50,7 @@ type Message =
   | { type: 'pick'; game: string | null } // null goes back to choosing
   | { type: 'start' }
   | { type: 'turnTimer' | 'claimTimer'; seconds: number }
+  | { type: 'settings'; settings: Record<string, boolean> } // only the ones to change
   | { type: 'remove'; player: string }
   | { type: 'leave' }
   | { type: 'move'; move: unknown };
@@ -134,6 +136,7 @@ function view(room: Room, seat: Seat) {
     players: active(room).map(s => ({ id: s.id, name: s.name, online: !!s.socket })),
     turnTimer: timerOf(room, 'turnTimer'),
     claimTimer: timerOf(room, 'claimTimer'),
+    settings: room.settings,
     clock: clock && { total: clock.total, left: clock.endsAt - Date.now() }, // not a time of day, since devices disagree on it
     gameId: room.gameId,
     game: state === undefined ? undefined : gameOf(room)!.view(state, seat.id, id => room.seats.find(s => s.id === id)?.name ?? 'Someone'),
@@ -235,6 +238,7 @@ function handle(socket: WebSocket, message: Message) {
       room.gameId = id ?? undefined;
       room.turnTimer = gameOf(room)?.turnTimer.default;
       room.claimTimer = gameOf(room)?.claimTimer?.default;
+      room.settings = gameOf(room)?.settings;
       backToLobby(room); // if a game just ended
       return broadcast(room);
     }
@@ -242,7 +246,7 @@ function handle(socket: WebSocket, message: Message) {
       check(seat === hostOf(room), 'Only the host can start the game');
       check(!playing(room), 'The game has already started');
       check(room.gameId !== undefined, 'Choose a game first');
-      setState(room, gameOf(room)!.newGame(active(room).map(s => s.id), room.state));
+      setState(room, gameOf(room)!.newGame(active(room).map(s => s.id), room.state, room.settings));
       room.seats = [...room.seats.filter(s => s.gone).slice(-MAX_GONE), ...active(room)];
       for (const s of active(room)) s.played = true;
       return broadcast(room);
@@ -254,6 +258,16 @@ function handle(socket: WebSocket, message: Message) {
       check(gameOf(room)![message.type]?.choices.includes(message.seconds), 'Choose a time from the list');
       room[message.type] = message.seconds;
       return broadcast(room);
+    case 'settings': {
+      check(seat === hostOf(room), 'Only the host can change the settings');
+      check(!playing(room), 'The game has already started');
+      const { settings } = room;
+      check(settings, 'This game has no settings');
+      const changes = Object.entries(message.settings ?? {});
+      check(changes.every(([id, on]) => Object.hasOwn(settings, id) && typeof on === 'boolean'), 'Choose a setting from the list');
+      room.settings = { ...settings, ...Object.fromEntries(changes) };
+      return broadcast(room);
+    }
     case 'remove': {
       check(seat === hostOf(room), 'Only the host can remove players');
       const target = active(room).find(s => s.id === message.player);

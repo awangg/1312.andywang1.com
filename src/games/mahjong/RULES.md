@@ -2,6 +2,19 @@
 
 The engine and the in-game help both follow this file. "Dealer" is the Mahjong host; "host" always means whoever runs the room.
 
+## Settings
+
+The host can change these between hands. The rest of this file describes how they start out.
+
+| Setting | Starts | The other way |
+| --- | --- | --- |
+| Wild cards | on | No tile is flipped and nothing is wild. Nobody gets the ying doubling, since everyone would. |
+| Special hands | on | No big or medium hus. Only four sets and a pair win, so seven pairs, or any shape of honors or of 2s, 5s and 8s, does not. |
+| Gang | on | Four of a kind cannot be shown, so there are no replacement tiles, robbing or gang doublings. |
+| Any pair | off | The pair can be any kind, not just 2, 5 or 8. |
+
+"Simple" is no wild cards, special hands or gangs, with any pair. "Full" is how they start out.
+
 ## Setup
 
 - 3 or 4 players. Always 136 tiles: dots, bamboo and characters 1-9, and the honors east, south, west, north, zhong, fa, bai, four of each. No flowers or seasons.

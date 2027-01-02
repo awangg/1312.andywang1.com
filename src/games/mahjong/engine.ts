@@ -1,7 +1,7 @@
 import { random as secure } from '../../random.ts';
 import { score } from './score.ts';
 import { TILES, isSame, isStraight, kindOf, wildAfter } from './tiles.ts';
-import type { Event, Kind, Meld, Move, Result, Score, Source, Tile } from './types.ts';
+import type { Event, Kind, Meld, Move, Result, Rules, Score, Source, Tile } from './types.ts';
 
 // The rules are in RULES.md. One State is one hand; the scores carry over from the hand before.
 
@@ -23,12 +23,13 @@ export type Phase =
   | { name: 'over'; result?: Result };
 
 export interface State {
+  rules: Rules;
   players: Player[]; // in turn order, going right
   dealer: number; // index into players
   turn: number; // index into players; during claims, whoever discarded
   dice: [number, number];
   die?: 0 | 1;
-  flipped?: Tile;
+  flipped?: Tile; // this and wild stay missing without wilds
   wild?: Kind;
   discards: Tile[]; // everyone's, oldest first. A claimed tile is taken out
   wall: Tile[]; // secret: what is left, in drawing order. Gang replacements come off the end
@@ -60,10 +61,13 @@ function shuffle<T>(items: T[], random: Random): T[] {
   return items;
 }
 
-export function newGame(ids: string[], previous?: State, random: Random = secure): State {
+export const FULL: Rules = { wilds: true, specialHands: true, gang: true, anyPair: false };
+
+export function newGame(ids: string[], previous?: State, rules = FULL, random: Random = secure): State {
   check(ids.length >= 3 && ids.length <= 4, 'Mahjong needs 3 or 4 players');
   check(new Set(ids).size === ids.length, 'Player ids must be unique');
   const s: State = {
+    rules,
     players: ids.map(id => ({ id, hand: [], melds: [], gone: false })),
     dealer: nextDealer(ids, previous) ?? roll(ids.length, random),
     turn: 0,
@@ -183,8 +187,10 @@ function deal(s: State, die: 0 | 1) {
   for (const tiles of [4, 4, 4, 1]) for (let i = 0; i < count; i++) give(i, tiles);
   give(0, 1);
   s.drawn = s.players[s.dealer].hand.at(-1);
-  s.flipped = s.wall.shift()!;
-  s.wild = wildAfter(kindOf(s.flipped));
+  if (s.rules.wilds) {
+    s.flipped = s.wall.shift()!;
+    s.wild = wildAfter(kindOf(s.flipped));
+  }
   s.front = TILES - s.wall.length;
   s.phase = { name: 'turn' };
   s.events.push({ type: 'deal', player: s.players[s.dealer].id });
@@ -218,8 +224,11 @@ function openClaims(s: State, tile: Tile, robbing: boolean) {
   s.gangDraw = false;
 }
 
+const NO_GANGS = 'You are playing without gangs';
+
 /** A gang on your own turn: four you hold, or the fourth tile of your own peng. */
 function gang(s: State, me: Player, tiles: Tile[]) {
+  check(s.rules.gang, NO_GANGS);
   checkTiles(s, me, tiles);
   check(s.wall.length, 'There is no tile left to replace a gang');
   if (tiles.length === 1) {
@@ -251,6 +260,7 @@ function answer(s: State, phase: Claims, me: Player, move: Move) {
     case 'gang': {
       const { type, tiles } = move;
       check(!robbing, 'You can only hu on this tile');
+      check(type !== 'gang' || s.rules.gang, NO_GANGS);
       checkTiles(s, me, tiles);
       const size = type === 'gang' ? 3 : 2;
       check(tiles.length === size, `Choose ${size} tiles from your hand`);
@@ -338,8 +348,9 @@ function win(s: State, p: Player, tile: Tile, source: Source): Result | undefine
     players: s.players.map(({ id, melds }) => ({ id, melds })),
     hand: source.type === 'draw' ? p.hand : [...p.hand, tile],
     tile,
-    wild: s.wild!,
+    wild: s.wild,
     source,
+    rules: s.rules,
   });
 }
 

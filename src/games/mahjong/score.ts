@@ -19,7 +19,7 @@ function payments({ winner, dealer, players, hand, wild, source }: Claim, { big,
   const bonus = 10 * big.length + 5 * medium.length;
   const shared = [
     ...repeat('winnerGang', gangs(players.find(p => p.id === winner)!.melds)),
-    ...repeat('ying', hand.some(t => kindOf(t) === wild) ? 0 : 1),
+    ...repeat('ying', wild === undefined || hand.some(t => kindOf(t) === wild) ? 0 : 1),
     ...repeat('fourOfAKind', fours),
     ...repeat('gangDraw', drawn && source.gang ? 1 : 0),
   ];

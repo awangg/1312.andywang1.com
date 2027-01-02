@@ -266,7 +266,7 @@ function answers(g) {
   return [
     claim('chi', claiming),
     claim('peng', claiming),
-    claim('gang', claiming || mine),
+    claim('gang', g.rules.gang && (claiming || mine)),
     button('胡 (hu)', () => { setMode(); move({ type: 'hu' }); }, { id: 'mj-hu', disabled: !mine && !answering }),
     mine && getMode()
       ? button('杠 (gang) these', () => { move({ type: 'gang', tiles: picked }); choose('gang'); }, { className: 'primary mj-wide', disabled: picked.length !== 1 && picked.length !== 4 })
@@ -293,6 +293,16 @@ export default {
   minPlayers: 3,
   maxPlayers: 4,
   largeScreen: true,
+  settings: [
+    { id: 'wilds', label: 'Wild cards', info: 'One kind of tile can stand for any other. Recommended with special hands, which are hard to make without it.' },
+    { id: 'specialHands', label: 'Special hands', info: '大胡 (da hu) for +10 and 半大胡 (ban da hu) for +5, including seven pairs. Without them, only four sets and a pair win.' },
+    { id: 'gang', label: '杠 (gang)', info: 'Show four of a kind to get another tile. Each one doubles what is paid.' },
+    { id: 'anyPair', label: 'Any pair', info: 'The pair can be any tile, not just 2s, 5s or 8s.' },
+  ],
+  presets: [
+    { label: 'Simple', settings: { wilds: false, specialHands: false, gang: false, anyPair: true } },
+    { label: 'Full', settings: { wilds: true, specialHands: true, gang: true, anyPair: false } },
+  ],
   leaveWarning: 'Your tiles will be thrown for you, and you still pay if you lose this hand.',
   phone,
   isOver,
@@ -304,5 +314,5 @@ export default {
   },
   headline,
   table,
-  help,
+  help: () => help(state.settings),
 };
