@@ -1,7 +1,7 @@
-// Mahjong, as players see it. See shell.js for what a game provides, and View in src/games/mahjong/types.ts
+// Mahjong, as players see it. See kit.js for what a game provides, and View in src/games/mahjong/types.ts
 // for what the server sends. The game gives no hints, so nothing here points out what your tiles can do.
 
-import { button, clock, h, move, nameOf, playerColor, render, rich, state, verb, who } from '../../shell.js';
+import { button, clock, h, move, nameOf, playerColor, render, rich, state, verb, who } from '../../kit.js';
 import { calm, forget, getMode, getPicked, isHeld, setMode, sync, tray } from './hand.js';
 import { help } from './help.js';
 import { layout, stacks } from './layout.js';
@@ -119,10 +119,10 @@ document.addEventListener('keydown', e => {
 
 // --- The table ---
 
-function table(g) {
+function table(g, next) {
   if (isHeld() && drawn) return drawn; // drawing it again would lose the tile you're holding
   if (isOver(g) && !showTable) {
-    return drawn = over(g, rich(headline(g)), button('See the table', () => { showTable = true; render(); }, { className: 'quiet' }));
+    return drawn = over(g, rich(headline(g)), button('See the table', () => { showTable = true; render(); }, { className: 'quiet' }), next);
   }
   const me = meIn(g);
   const board = boardOf(g);
@@ -204,6 +204,7 @@ function arrange(board, g) {
 }
 
 const watch = new ResizeObserver(([{ target }]) => {
+  if (!target.isConnected) return; // you left, or the hand is over
   if (target.clientWidth !== size[0] || target.clientHeight !== size[1]) arrange(target, state.game);
 });
 
@@ -279,7 +280,7 @@ function showScores() {
   scoreDialog.showModal();
 }
 
-export default {
+export default /** @satisfies {import('../../kit.js').GameClient} */ ({
   title: 'Mahjong',
   tagline: 'Draw and discard tiles to build a winning hand.',
   icon: 'assets/mahjong/hong_zhong.svg',
@@ -294,6 +295,7 @@ export default {
     { label: 'Full', settings: { wilds: true, specialHands: true, gang: true, anyPair: false } },
   ],
   leaveWarning: 'Your tiles will be thrown for you, and you still pay if you lose this hand.',
+  again: 'Next hand',
   isOver,
   update,
   reset() {
@@ -304,4 +306,4 @@ export default {
   headline,
   table,
   help: () => help(state.settings),
-};
+});

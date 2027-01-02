@@ -1,6 +1,6 @@
 // Your tiles: the order you keep them in, which are picked, and dragging them around or onto the table.
 
-import { button, h, render } from '../../shell.js';
+import { button, h, render } from '../../kit.js';
 import { face, kindName, kindOf } from './tiles.js';
 
 const KEY = 'mahjong-hand';
@@ -47,7 +47,7 @@ export function forget() {
   clearTimeout(waiting?.timer);
   waiting?.ghost.remove();
   waiting = undefined;
-  [order, picked, mode, moment] = [[], []];
+  [order, picked, mode, moment] = [[], [], undefined, undefined];
   localStorage.removeItem(KEY);
 }
 

@@ -1,6 +1,6 @@
 // The rules in plain words. Keep them in step with src/games/mahjong/RULES.md.
 
-import { h } from '../../shell.js';
+import { h } from '../../kit.js';
 import { colored } from './tiles.js';
 
 const list = (...items) => h('ul', {}, items.filter(Boolean).map(text => h('li', {}, colored(text))));

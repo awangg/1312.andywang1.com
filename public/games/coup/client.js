@@ -1,6 +1,6 @@
-// Putsch, as players see it. See shell.js for what a game provides.
+// Putsch, as players see it. See kit.js for what a game provides.
 
-import { button, clock, h, move, nameOf, plain, playerColor, render, rich, roster, state, verb, who } from '../../shell.js';
+import { button, clock, h, move, nameOf, plain, playerColor, render, rich, state, verb, who } from '../../kit.js';
 
 // Each role's picture is assets/coup/<role>.svg.
 const ROLES = {
@@ -178,7 +178,7 @@ const SEATS = {
   6: ['bottom', 'left', 'top-left', 'top', 'top-right', 'right'],
 };
 
-function table(g) {
+function table(g, next) {
   const me = g.players.find(p => p.id === state.you);
   const at = g.players.indexOf(me);
   const rivals = [...g.players.slice(at + 1), ...g.players.slice(0, Math.max(at, 0))]; // in turn order after you
@@ -194,7 +194,7 @@ function table(g) {
     ),
     h('section', { className: 'dock', ariaLabel: 'Your cards and moves' },
       me && h('div', {}, hand(g, me)),
-      h('div', {}, controls(g, me)),
+      h('div', {}, controls(g, me, next)),
       !g.phase.waiting?.includes(state.you) && clock(), // otherwise it is under the question
     ),
   ];
@@ -273,9 +273,9 @@ function hand(g, me) {
   ];
 }
 
-function controls(g, me) {
+function controls(g, me, next) {
   const { phase, pending } = g;
-  if (phase.name === 'over') return roster('Play again');
+  if (phase.name === 'over') return next;
   if (!me?.cards) return h('p', { className: 'idle' }, 'You are out. Stay and watch how it ends.');
 
   const count = toPick(g, me);
@@ -362,7 +362,7 @@ function help() {
   ];
 }
 
-export default {
+export default /** @satisfies {import('../../kit.js').GameClient} */ ({
   title: 'Putsch',
   tagline: 'Lie about who you know. Be the last one with friends in high places.',
   icon: 'assets/coup/duke.svg',
@@ -373,4 +373,4 @@ export default {
   headline,
   table,
   help,
-};
+});

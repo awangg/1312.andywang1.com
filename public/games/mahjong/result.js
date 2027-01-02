@@ -1,6 +1,6 @@
 // The end of a hand, and the score table.
 
-import { h, nameOf, playerColor, roster, state, tip } from '../../shell.js';
+import { h, nameOf, playerColor, state, tip } from '../../kit.js';
 import { face } from './tiles.js';
 
 const HUS = {
@@ -76,7 +76,8 @@ export function scores({ scorers: players }) {
   return box;
 }
 
-export function over(g, heading, showTable) {
+/** `next` is who is here and the buttons for the next hand. */
+export function over(g, heading, showTable, next) {
   const { result } = g.phase;
   return h('div', { className: 'mj-over' },
     h('section', {},
@@ -87,7 +88,7 @@ export function over(g, heading, showTable) {
     ),
     h('div', {},
       h('section', {}, h('h2', {}, 'Scores'), scores(g)),
-      h('section', {}, roster('Next hand')),
+      h('section', {}, next),
     ),
   );
 }

@@ -606,7 +606,7 @@ test('browsers only download files again once they change', async () => {
 });
 
 test('files in public/ are served, and nothing outside it', async () => {
-  for (const path of ['/', '/shell.js', '/games/coup/client.js', '/games/mahjong/client.js', '/assets/coup/duke.svg', '/assets/entrance.jpg']) {
+  for (const path of ['/', '/shell.js', '/kit.js', '/games/coup/client.js', '/games/mahjong/client.js', '/assets/coup/duke.svg', '/assets/entrance.jpg']) {
     assert.equal((await fetch(`http://localhost:${port}${path}`)).status, 200);
   }
   for (const path of ['/..%2fpackage.json', '/%2e%2e/src/server.ts', '/..%5cpackage.json', '/games/..%2f..%2fpackage.json', '/games/%2e%2e/%2e%2e/src/server.ts', '/games//shell.js', '/games/coup', '/missing.html']) {
