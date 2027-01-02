@@ -22,8 +22,6 @@ test('new games deal two cards and two coins each', () => {
   const s = newGame(['a', 'b', 'c', 'd', 'e', 'f']);
   assert.equal(s.deck.length, 3);
   assert.ok(s.players.every(p => p.hand.length === 2 && p.coins === 2));
-  assert.throws(() => newGame(['a']), /2-6/);
-  assert.throws(() => newGame(['a', 'a']), /unique/);
 });
 
 test('apply does not change its input', () => {

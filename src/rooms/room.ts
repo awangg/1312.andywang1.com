@@ -118,7 +118,8 @@ export class Room {
     seat.connection = connection;
     seat.history = undefined;
     connection.place = { room: this, seat };
-    connection.send({ type: 'joined', code: this.code, token: seat.token });
+    const games = Object.fromEntries(Object.entries(this.#games).map(([id, { minPlayers, maxPlayers }]) => [id, { minPlayers, maxPlayers }]));
+    connection.send({ type: 'joined', code: this.code, token: seat.token, games });
     this.#broadcast();
   }
 
@@ -133,16 +134,20 @@ export class Room {
     }
     this.#gameId = id ?? undefined;
     const game = this.#game;
-    this.#options = game && { turnTimer: game.turnTimer.default, claimTimer: game.claimTimer?.default, settings: game.settings };
+    this.#options = game && {
+      timers: Object.fromEntries(Object.entries(game.timers).map(([name, timer]) => [name, timer.default])),
+      settings: game.settings,
+    };
     this.#endMatch();
     this.#broadcast();
   }
 
-  setTimer(by: Seat, type: 'turnTimer' | 'claimTimer', seconds: unknown) {
+  setTimer(by: Seat, name: unknown, seconds: unknown) {
     this.#checkHost(by, 'change the timer');
     check(this.#game, 'Choose a game first');
-    check(this.#game[type]?.choices.includes(seconds as number), 'Choose a time from the list');
-    this.#options = { ...this.#options!, [type]: seconds as number };
+    const { timers } = this.#game;
+    check(typeof name === 'string' && Object.hasOwn(timers, name) && timers[name].choices.includes(seconds as number), 'Choose a time from the list');
+    this.#options = { ...this.#options!, timers: { ...this.#options!.timers, [name]: seconds as number } };
     this.#broadcast();
   }
 
@@ -167,6 +172,7 @@ export class Room {
   start(by: Seat) {
     this.#checkHost(by, 'start the game');
     check(this.#game, 'Choose a game first');
+    check(this.#seats.length >= this.#game.minPlayers, `You need at least ${this.#game.minPlayers} players`);
     const ranOut = () => this.#guard(() => {
       this.#match!.timeOut();
       this.#broadcast();
@@ -228,18 +234,12 @@ export class Room {
       you: seat.id,
       host: this.#host.id,
       players: this.#seats.map(s => ({ id: s.id, name: s.name, online: !!s.connection })),
-      turnTimer: this.#timer('turnTimer'),
-      claimTimer: this.#timer('claimTimer'),
+      timers: this.#game && Object.entries(this.#game.timers).map(([name, { label, choices }]) =>
+        ({ name, label, choices, seconds: this.#options!.timers[name] })),
       settings: this.#options?.settings,
       clock: this.#match?.clock,
       gameId: this.#gameId,
       game: this.#match?.view(seat.id),
     };
-  }
-
-  /** One of the game's timers, for the host to change, if a game is picked and has it. */
-  #timer(type: 'turnTimer' | 'claimTimer') {
-    const timer = this.#game?.[type];
-    return timer && { choices: timer.choices, seconds: this.#options![type] };
   }
 }

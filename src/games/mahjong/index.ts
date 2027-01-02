@@ -10,20 +10,24 @@ function viewPhase(phase: Phase): ViewPhase {
 }
 
 export const mahjong: Game<State, Move> = {
+  minPlayers: 3,
   maxPlayers: 4,
-  turnTimer: { choices: [0, 30, 60, 120], default: 60 },
-  claimTimer: { choices: [5, 10, 15, 20], default: 10 },
+  timers: {
+    turn: { label: 'Turn timer', choices: [0, 30, 60, 120], default: 60 },
+    claim: { label: 'Claim timer', choices: [5, 10, 15, 20], default: 10 },
+  },
   settings: { ...FULL },
   newGame: (players, previous, settings) => newGame(players, previous, settings as Rules | undefined),
   apply,
   timeOut,
   leave,
   isOver: state => state.phase.name === 'over',
-  claiming: state => state.phase.name === 'claims',
 
   /** Ignores answers and false hus, so neither restarts the clock. */
-  decision: ({ turn, drawn, wall, phase }) =>
-    JSON.stringify([turn, drawn, wall.length, phase.name, phase.name === 'claims' && phase.tile]),
+  decision: ({ turn, drawn, wall, phase }) => ({
+    key: JSON.stringify([turn, drawn, wall.length, phase.name, phase.name === 'claims' && phase.tile]),
+    timer: phase.name === 'claims' ? 'claim' : 'turn',
+  }),
 
   history: state => state.scores.hands,
 

@@ -1,5 +1,6 @@
-/** Times the host can choose from, in seconds. 0 is off. */
+/** How long a kind of decision can take, for the host to choose. In seconds, and 0 is off. */
 export interface Timer {
+  label: string; // such as Turn timer
   choices: number[];
   default: number; // one of choices
 }
@@ -14,15 +15,14 @@ export interface Timer {
  * Any other error, or one from any other function, is a bug and ends the game.
  */
 export interface Game<State = unknown, Move = unknown> {
+  minPlayers: number;
   maxPlayers: number;
-  /** How long each decision can take. */
-  turnTimer: Timer;
-  /** Used instead of turnTimer while `claiming`, so a game with that needs this. Its choices can't include 0. */
-  claimTimer?: Timer;
+  /** By a name of the game's own, in the order the lobby lists them. */
+  timers: Record<string, Timer>;
   /** What the host can turn on and off between games, and how each one starts out. */
   settings?: Record<string, boolean>;
   /**
-   * Refuses if that many players cannot play. `previous` is the room's last game, if it was this one.
+   * Always gets a number of players it allows, each with their own id. `previous` is the room's last game, if it was this one.
    * `settings` has every one of the game's settings, if it has any.
    */
   newGame(players: string[], previous?: State, settings?: Record<string, boolean>): State;
@@ -33,10 +33,8 @@ export interface Game<State = unknown, Move = unknown> {
   /** Carries on without a player who left. They may already be out of the game. */
   leave(state: State, player: string): State;
   isOver(state: State): boolean;
-  /** Identifies what is being decided. The clock restarts whenever this changes. */
-  decision(state: State): string;
-  /** True while the clock should use the claim timer instead of the turn timer. */
-  claiming?(state: State): boolean;
+  /** What is being decided: the clock restarts whenever `key` changes. `timer` is which of the timers it uses. */
+  decision(state: State): { key: string; timer: string };
   /**
    * What builds up from game to game, which everyone may see. Only sent when it is not the same object as last time,
    * so it must be a new one whenever it changes, and only then.

@@ -50,8 +50,6 @@ type Claims = Extract<Phase, { name: 'claims' }>;
 export const FULL: Rules = { wilds: true, specialHands: true, gang: true, anyPair: false };
 
 export function newGame(ids: string[], previous?: State, rules = FULL, random: Random = secure): State {
-  check(ids.length >= 3 && ids.length <= 4, 'Mahjong needs 3 or 4 players');
-  check(new Set(ids).size === ids.length, 'Player ids must be unique');
   const s: State = {
     rules,
     players: ids.map(id => ({ id, hand: [], melds: [], gone: false })),
