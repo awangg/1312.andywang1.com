@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { FULL, apply, leave, newGame, timeOut, type State } from '../../../src/games/mahjong/engine.ts';
+import { FULL } from '../../../public/shared/mahjong.js';
+import { apply, leave, newGame, timeOut, type State } from '../../../src/games/mahjong/engine.ts';
 import { mahjong } from '../../../src/games/mahjong/index.ts';
 import type { Move, Tile } from '../../../src/games/mahjong/types.ts';
 

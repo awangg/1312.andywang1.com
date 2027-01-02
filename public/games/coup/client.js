@@ -1,6 +1,7 @@
 // Putsch, as players see it. See kit.js for what a game provides.
 
 import { button, clock, h, move, nameOf, plain, playerColor, render, rich, state, verb, who } from '../../kit.js';
+import { ACTIONS as RULES, MUST_COUP } from '../../shared/coup.js';
 
 // Each role's picture is assets/coup/<role>.svg.
 const ROLES = {
@@ -11,15 +12,16 @@ const ROLES = {
   contessa: { name: 'Contessa', does: 'Has no action of her own.', stops: 'Blocks assassination.' },
 };
 
-const ACTIONS = {
-  income: { name: 'Income', icon: 'income', note: '+1 coin', plan: 'take income' },
-  foreignAid: { name: 'Foreign Aid', icon: 'foreignAid', note: '+2 coins', plan: 'take foreign aid', doing: 'taking foreign aid', blockedBy: ['duke'] },
-  tax: { name: 'Tax', note: '+3 coins', plan: 'collect tax', doing: 'collecting tax', role: 'duke' },
-  steal: { name: 'Steal', note: 'Take 2 coins', plan: 'steal from', doing: 'stealing from', role: 'captain', targeted: true, blockedBy: ['captain', 'ambassador'] },
-  exchange: { name: 'Exchange', note: 'Draw 2, return 2', plan: 'exchange cards', doing: 'exchanging cards', role: 'ambassador' },
-  assassinate: { name: 'Assassinate', note: 'They lose a card', plan: 'assassinate', doing: 'assassinating', role: 'assassin', cost: 3, targeted: true, blockedBy: ['contessa'] },
-  coup: { name: 'Putsch', note: "They lose a card, no stopping it", plan: 'launch a putsch against', cost: 7, targeted: true },
-};
+// How each action is described, in the order of the buttons.
+const ACTIONS = Object.fromEntries(Object.entries({
+  income: { name: 'Income', icon: 'income', note: '+1 coin' },
+  foreignAid: { name: 'Foreign Aid', icon: 'foreignAid', note: '+2 coins', plan: 'take foreign aid', doing: 'taking foreign aid' },
+  tax: { name: 'Tax', note: '+3 coins', plan: 'collect tax', doing: 'collecting tax' },
+  steal: { name: 'Steal', note: 'Take 2 coins', plan: 'steal from', doing: 'stealing from' },
+  exchange: { name: 'Exchange', note: 'Draw 2, return 2', plan: 'exchange cards', doing: 'exchanging cards' },
+  assassinate: { name: 'Assassinate', note: 'They lose a card', plan: 'assassinate', doing: 'assassinating' },
+  coup: { name: 'Putsch', note: 'They lose a card, no stopping it' },
+}).map(([id, shown]) => [id, { ...shown, ...RULES[id] }]));
 
 let feed = []; // this turn's events, newest first
 let action; // an action waiting for a target
@@ -33,16 +35,20 @@ document.body.append(guessDialog);
 
 const icon = name => h('img', { className: 'icon', src: `assets/coup/${name}.svg`, alt: '' });
 
+/** Like who, but not at the start of a sentence. */
+const whom = id => who(id, id === state.you ? 'you' : undefined);
+
 const the = role => ({ role, text: ROLES[role].name });
 
 function update(before, next) {
   const [old, g] = [before?.game, next.game];
   const restarted = old?.phase.name === 'over' && g?.phase.name !== 'over';
+  const fresh = old && g && old.moves !== g.moves ? g.events : []; // not when rejoining
   if (restarted) setGuesses({});
-  else if (old && g) updateGuesses(old, g);
+  else if (old && g) updateGuesses(old, g, fresh);
   if (g?.phase.name === 'over') localStorage.removeItem('guesses'); // don't carry them into the next game
   if (!old || !g || restarted) feed = [];
-  else feed = [...describe(old, g, before.players).reverse(), ...(g.turn === old.turn ? feed : [])]; // a new turn starts with how the last one ended
+  else feed = [...fresh.map(tell).filter(Boolean).reverse(), ...(g.turn === old.turn ? feed : [])]; // a new turn starts with how the last one ended
 
   const moment = v => v?.game && JSON.stringify([v.game.phase.name, v.game.turn, v.game.players.find(p => p.hand)?.hand]);
   if (moment(before) !== moment(next)) {
@@ -60,12 +66,12 @@ function setGuesses(next) {
 }
 
 /** Drops guesses about cards that have since been lost, or shown and swapped. */
-function updateGuesses(old, g) {
+function updateGuesses(old, g, fresh) {
   const before = JSON.stringify(guesses);
-  const shown = challengeResult(old, g);
-  if (shown && shown.loser !== shown.claimant) {
-    const slots = guesses[shown.claimant] ?? [];
-    const i = slots.indexOf(shown.role);
+  for (const e of fresh) {
+    if (e.type !== 'challenge' || !e.honest) continue;
+    const slots = guesses[e.claimant] ?? [];
+    const i = slots.indexOf(e.role);
     if (i >= 0) slots[i] = null;
   }
   g.players.forEach((p, i) => {
@@ -99,57 +105,40 @@ function guessPanel(p, slot) {
   guessDialog.showModal();
 }
 
-/** How a challenge just ended, if one did: who lost it, and whose claim to which role was challenged. */
-function challengeResult(old, g) {
-  const { phase, pending, turn } = old;
-  if (phase.name !== 'challenge' && phase.name !== 'challengeBlock') return;
-  const loser = g.phase.name === 'lose' ? g.phase.player : g.players.find((p, i) => p.lost.length > old.players[i].lost.length)?.id;
-  if (!state.players.some(p => p.id === loser)) return; // nobody lost, or they left the game
-  return { loser, claimant: pending.block?.by ?? turn, role: pending.block?.role ?? ACTIONS[pending.action].role };
+/** What just happened, as a line, or nothing if it needs no mention. */
+function tell(event) {
+  const { player, role, action } = event;
+  switch (event.type) {
+    case 'action':
+      if (action === 'income') return [...verb(player, 'take', 'takes'), ' income'];
+      if (action === 'coup') return [...verb(player, 'launch', 'launches'), ' a putsch against ', whom(event.target)];
+      return wants(player, event);
+    case 'challenge':
+      return event.honest
+        ? [who(player), ' challenged, but ', ...verb(event.claimant, 'had', 'had'), ' the ', the(role)]
+        : ['Challenged! ', ...verb(event.claimant, 'were', 'was'), ' bluffing about the ', the(role)];
+    case 'block': return [...verb(player, 'block', 'blocks'), ', claiming the ', the(role)];
+    case 'unchallenged': return ['The block stands'];
+    case 'done': return [`${ACTIONS[action].name} goes through`];
+    case 'exchanged': return [...verb(player, 'finish', 'finishes'), ' exchanging cards'];
+    case 'lost': return [...verb(player, 'lose', 'loses'), ' the ', the(role)];
+    case 'left': return [who(player), ' left the game'];
+    case 'won': return [...verb(player, 'win', 'wins'), '!'];
+  }
 }
 
-/** Works out what just happened by comparing two game states. */
-function describe(old, g, seatsBefore) {
-  const lines = [];
-  const { phase, pending: was, turn: actor } = old;
-  const now = g.pending;
-  const quit = seatsBefore.filter(p => !state.players.some(q => q.id === p.id));
-  const losses = g.players.flatMap((p, i) => p.lost.slice(old.players[i].lost.length).map(role => ({ id: p.id, role })));
-  const coins = (id, view) => view.players.find(p => p.id === id).coins;
-
-  for (const p of quit) {
-    if (old.players.find(q => q.id === p.id)?.cards) lines.push([who(p.id, p.name), ' left the game']);
-  }
-
-  if (!quit.length) {
-    if (phase.name === 'action') {
-      if (now) lines.push(headline(g));
-      else if (coins(actor, g) === coins(actor, old) + 1) lines.push([...verb(actor, 'take', 'takes'), ' income']);
-      else if (losses.length) lines.push([...verb(actor, 'launch', 'launches'), ' a putsch against ', who(losses[0].id)]);
-    }
-    if (now?.block && !was?.block) lines.push(headline(g));
-
-    const result = challengeResult(old, g);
-    if (result) {
-      const { loser, claimant, role } = result;
-      if (loser === claimant) lines.push(['Challenged! ', ...verb(claimant, 'were', 'was'), ' bluffing about the ', the(role)]);
-      else lines.push([who(loser), ' challenged, but ', ...verb(claimant, 'had', 'had'), ' the ', the(role)]);
-    } else if (phase.name === 'challengeBlock' && !now) lines.push(['The block stands']);
-    if (phase.name === 'exchange' && g.phase.name !== 'exchange') lines.push([...verb(actor, 'finish', 'finishes'), ' exchanging cards']);
-    for (const { id, role } of losses) lines.push([...verb(id, 'lose', 'loses'), ' the ', the(role)]);
-    if (!losses.length && !now && !was?.block && (phase.name === 'challenge' || phase.name === 'block')) {
-      lines.push([`${ACTIONS[was.action].name} goes through`]);
-    }
-  }
-  if (g.phase.name === 'over' && phase.name !== 'over') lines.push(headline(g));
-  return lines;
+function wants(player, { action, target }) {
+  const { plan, role } = ACTIONS[action];
+  return [...verb(player, 'want', 'wants'), ` to ${plan}`,
+    ...(target ? [' ', whom(target)] : []),
+    ...(role ? [', claiming the ', the(role)] : [])];
 }
 
 /** The decision in front of you, as a question: "Block Bo from stealing from you?" */
 function question({ phase, pending, turn }) {
   if (pending.block) return ['Challenge ', who(pending.block.by), ' blocking as the ', the(pending.block.role), '?'];
   const { doing, role } = ACTIONS[pending.action];
-  const target = pending.target ? [' ', who(pending.target, pending.target === state.you ? 'you' : undefined)] : [];
+  const target = pending.target ? [' ', whom(pending.target)] : [];
   return phase.name === 'block'
     ? ['Block ', who(turn), ` from ${doing}`, ...target, '?']
     : ['Challenge ', who(turn), ` ${doing}`, ...target, ' as the ', the(role), '?'];
@@ -164,9 +153,7 @@ function headline(g) {
   if (pending.block) {
     return [...verb(pending.block.by, 'block', 'blocks'), ', claiming the ', the(pending.block.role)];
   }
-  const { plan, role } = ACTIONS[pending.action];
-  const target = pending.target ? [' ', pending.target === state.you ? who(pending.target, 'you') : who(pending.target)] : [];
-  return [...verb(turn, 'want', 'wants'), ` to ${plan}`, ...target, ...(role ? [', claiming the ', the(role)] : [])];
+  return wants(turn, pending);
 }
 
 // Where everyone sits on wide screens: you, then your rivals clockwise. Only full tables seat you below the log.
@@ -315,9 +302,9 @@ function choice(label, role, me, onclick, note, disabled, extraClass = '') {
 }
 
 function actions(me) {
-  const forced = me.coins >= 10;
+  const forced = me.coins >= MUST_COUP;
   return [
-    forced && h('p', { className: 'hint' }, 'With 10 or more coins, you have to launch a putsch.'),
+    forced && h('p', { className: 'hint' }, `With ${MUST_COUP} or more coins, you have to launch a putsch.`),
     h('div', { className: 'choices' }, Object.entries(ACTIONS).map(([id, a]) => choice(
       [a.icon && icon(a.icon), a.cost ? `${a.name} (${a.cost})` : a.name], a.role, me,
       () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FULL } from '../../../src/games/mahjong/engine.ts';
+import { FULL } from '../../../public/shared/mahjong.js';
 import { score } from '../../../src/games/mahjong/score.ts';
 import { is258, isHonor, isSame, isStraight, kindOf, suitOf, wildAfter } from '../../../src/games/mahjong/tiles.ts';
 import type { Claim, Kind, Meld, Rules, Source, Tile } from '../../../src/games/mahjong/types.ts';

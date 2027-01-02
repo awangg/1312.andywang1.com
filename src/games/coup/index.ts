@@ -36,5 +36,7 @@ export const coup: Game<State, Move> = {
     turn: state.players[state.turn].id,
     phase: state.phase,
     pending: state.pending,
+    events: state.events,
+    moves: state.moves,
   }),
 };

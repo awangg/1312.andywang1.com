@@ -1,13 +1,10 @@
-import type { Kind, Tile } from './types.ts';
+import { HONORS, kindOf, suitOf, type Kind, type Tile } from '../../../public/shared/mahjong.js';
+
+export { HONORS, kindOf, suitOf };
 
 export const TILES = 136;
 export const KINDS = 34;
-export const HONORS = 27; // the first honor
 
-export const kindOf = (tile: Tile): Kind => Math.floor(tile / 4);
-
-/** 0 dots, 1 bamboo, 2 characters, 3 honors. */
-export const suitOf = (kind: Kind) => Math.floor(kind / 9);
 export const isHonor = (kind: Kind) => kind >= HONORS;
 /** A 2, 5 or 8 of any suit. */
 export const is258 = (kind: Kind) => !isHonor(kind) && kind % 3 === 1;

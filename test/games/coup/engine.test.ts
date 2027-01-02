@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACTIONS, ROLES, alive, apply, newGame, timeOut, type Action, type Move, type Role, type State } from '../../../src/games/coup/engine.ts';
+import { ACTIONS, ROLES, type Action, type Role } from '../../../public/shared/coup.js';
+import { alive, apply, newGame, timeOut, type Move, type State } from '../../../src/games/coup/engine.ts';
 
 /** A game on a's turn with the given hands; the deck holds the remaining cards. */
 function game(hands: Record<string, Role[]>, coins = 2): State {
   const deck: Role[] = [...ROLES, ...ROLES, ...ROLES];
   for (const card of Object.values(hands).flat()) deck.splice(deck.indexOf(card), 1);
   const players = Object.entries(hands).map(([id, hand]) => ({ id, coins, hand, lost: [] }));
-  return { players, deck, turn: 0, phase: { name: 'action' } };
+  return { players, deck, turn: 0, phase: { name: 'action' }, events: [], moves: 0 };
 }
 
 const play = (s: State, ...moves: [string, Move][]) => moves.reduce((s, [id, move]) => apply(s, id, move), s);
@@ -198,4 +199,25 @@ test('random games keep every card and coin legal and always finish', () => {
     }
     assert.deepEqual(s.players.filter(alive).map(p => p.id), [s.phase.winner]);
   }
+});
+
+test('events say what each move caused, in order', () => {
+  const types = (s: State) => s.events.map(e => e.type);
+  const bluff = play(game({ a: ['duke', 'duke'], b: ['captain'] }, 3), ['a', act('assassinate', 'b')], ['b', challenge]);
+  assert.deepEqual(bluff.events, [{ type: 'challenge', player: 'b', claimant: 'a', role: 'assassin', honest: false }]);
+  const caught = apply(bluff, 'a', lose(0));
+  assert.deepEqual([caught.events, caught.moves], [[{ type: 'lost', player: 'a', role: 'duke' }], 3]);
+
+  const honest = play(game({ a: ['duke', 'duke'], b: ['captain'], c: ['captain'] }), ['a', act('tax')], ['b', challenge]);
+  assert.deepEqual(types(honest), ['challenge', 'lost', 'done']);
+  const blocked = play(game({ a: ['duke'], b: ['captain'] }), ['a', act('foreignAid')], ['b', block('duke')]);
+  assert.deepEqual([types(blocked), types(apply(blocked, 'a', pass))], [['block'], ['unchallenged']]);
+  const last = play(game({ a: ['duke'], b: ['captain'] }, 7), ['a', act('coup', 'b')]);
+  assert.deepEqual(types(last), ['action', 'lost', 'won']);
+  assert.deepEqual(types(apply(game({ a: ['duke'], b: ['captain', 'duke'] }), 'b', { type: 'forfeit' })), ['left', 'won']);
+});
+
+test('when time runs out, the events of everyone passing are kept together', () => {
+  const s = timeOut(apply(game({ a: ['duke'], b: ['captain'], c: ['captain'] }), 'a', act('tax')));
+  assert.deepEqual([s.events, s.moves], [[{ type: 'done', action: 'tax' }], 3]);
 });
