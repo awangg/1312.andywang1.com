@@ -34,6 +34,7 @@ src/
       index.ts       connects the Coup engine to the Game interface
       engine.ts      the rules
     mahjong/         the same, plus score.ts for winning hands and RULES.md for the house rules
+    gin/             the same, plus melds.ts for finding melds and deadwood
 public/              plain HTML, CSS and JavaScript, with no build step
   index.html
   shell.js           connection, home screen, lobby, game picker and room controls
