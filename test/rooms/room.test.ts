@@ -8,14 +8,15 @@ import { Room, type Connection } from '../../src/rooms/room.ts';
 
 /** Ends once anyone moves. Anyone who ever played is listed by name. */
 const quick: Game<{ everyone: string[]; over: boolean }> = {
+  minPlayers: 1,
   maxPlayers: 2,
-  turnTimer: { choices: [0], default: 0 },
+  timers: {},
   newGame: (players, previous) => ({ everyone: [...new Set([...previous?.everyone ?? [], ...players])], over: false }),
   apply: state => ({ ...state, over: true }),
   timeOut: state => state,
   leave: state => ({ ...state, over: true }),
   isOver: state => state.over,
-  decision: state => String(state.over),
+  decision: state => ({ key: String(state.over), timer: 'none' }),
   view: (state, _, nameOf) => ({ names: state.everyone.map(nameOf) }),
 };
 

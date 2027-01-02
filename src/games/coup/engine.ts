@@ -61,8 +61,6 @@ const find = (s: State, id?: string) => s.players.find(p => p.id === id);
 const others = (s: State, id: string) => s.players.filter(p => alive(p) && p.id !== id).map(p => p.id);
 
 export function newGame(ids: string[], random: Random = secure): State {
-  check(ids.length >= 2 && ids.length <= 6, 'Coup needs 2-6 players');
-  check(new Set(ids).size === ids.length, 'Player ids must be unique');
   const deck = shuffle([...ROLES, ...ROLES, ...ROLES], random);
   const players = ids.map(id => ({ id, coins: 2, hand: deck.splice(-2), lost: [] }));
   return { players, deck, turn: below(ids.length, random), phase: { name: 'action' } };

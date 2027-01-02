@@ -9,7 +9,7 @@ type Message =
   | { type: 'rejoin'; code: unknown; token: unknown }
   | { type: 'pick'; game: unknown }
   | { type: 'start' }
-  | { type: 'turnTimer' | 'claimTimer'; seconds: unknown }
+  | { type: 'timer'; timer: unknown; seconds: unknown }
   | { type: 'settings'; settings: unknown }
   | { type: 'remove'; player: unknown }
   | { type: 'leave' }
@@ -51,8 +51,7 @@ function handle(rooms: Registry, connection: Connection, message: Message) {
   switch (message.type) {
     case 'pick': return room.pick(seat, message.game);
     case 'start': return room.start(seat);
-    case 'turnTimer':
-    case 'claimTimer': return room.setTimer(seat, message.type, message.seconds);
+    case 'timer': return room.setTimer(seat, message.timer, message.seconds);
     case 'settings': return room.changeSettings(seat, message.settings);
     case 'remove': return room.remove(seat, message.player);
     case 'move': return room.move(seat, message.move);

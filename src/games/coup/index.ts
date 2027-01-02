@@ -2,8 +2,9 @@ import type { Game } from '../../game.ts';
 import { alive, apply, newGame, timeOut, type Move, type State } from './engine.ts';
 
 export const coup: Game<State, Move> = {
+  minPlayers: 2,
   maxPlayers: 6,
-  turnTimer: { choices: [0, 10, 15, 20, 25, 30], default: 20 },
+  timers: { turn: { label: 'Turn timer', choices: [0, 10, 15, 20, 25, 30], default: 20 } },
   newGame: players => newGame(players),
   apply: (state, player, move) => apply(state, player, move),
   timeOut: state => timeOut(state),
@@ -16,7 +17,10 @@ export const coup: Game<State, Move> = {
   isOver: state => state.phase.name === 'over',
 
   /** Ignores who has yet to answer, so one answer doesn't restart the clock for the others. */
-  decision: ({ turn, phase, pending }) => JSON.stringify([turn, { ...phase, waiting: undefined }, pending]),
+  decision: ({ turn, phase, pending }) => ({
+    key: JSON.stringify([turn, { ...phase, waiting: undefined }, pending]),
+    timer: 'turn',
+  }),
 
   /** Leaves out the deck and other players' hands. */
   view: (state, player, nameOf) => ({

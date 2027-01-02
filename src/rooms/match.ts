@@ -2,8 +2,7 @@ import type { Game } from '../game.ts';
 
 /** What the host chose for a game. */
 export interface Options {
-  turnTimer: number; // in seconds, like claimTimer; 0 is off
-  claimTimer?: number;
+  timers: Record<string, number>; // all of the game's, in seconds; 0 is off
   settings?: Record<string, boolean>; // all of the game's, if it has any
 }
 
@@ -63,15 +62,14 @@ export class Match {
 
   /** The clock only restarts if there is something new to decide. */
   #advance(state: unknown) {
-    const same = this.#game.decision(this.#state) === this.#game.decision(state);
+    const same = this.#game.decision(this.#state).key === this.#game.decision(state).key;
     this.#state = state;
     if (!same) this.#startClock();
   }
 
   #startClock() {
     this.stopClock();
-    const { turnTimer, claimTimer } = this.#options;
-    const seconds = this.#game.claiming?.(this.#state) ? claimTimer : turnTimer;
+    const seconds = this.#options.timers[this.#game.decision(this.#state).timer];
     if (!seconds || this.over) return;
     const total = seconds * 1000;
     this.#clock = { total, endsAt: Date.now() + total, timeout: setTimeout(this.#ranOut, total).unref() };

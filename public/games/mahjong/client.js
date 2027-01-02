@@ -283,8 +283,6 @@ export default {
   title: 'Mahjong',
   tagline: 'Draw and discard tiles to build a winning hand.',
   icon: 'assets/mahjong/hong_zhong.svg',
-  minPlayers: 3,
-  maxPlayers: 4,
   settings: [
     { id: 'wilds', label: 'Wild cards', info: 'One kind of tile can stand for any other. Recommended with special hands, which are hard to make without it.' },
     { id: 'specialHands', label: 'Special hands', info: '大胡 (da hu) for +10 and 半大胡 (ban da hu) for +5, including seven pairs. Without them, only four sets and a pair win.' },

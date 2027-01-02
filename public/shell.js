@@ -4,7 +4,6 @@
 // Each game is public/games/<game>/client.js, and the style.css beside it, which only applies while that game is picked.
 // client.js may import from this file, and its default export has:
 //   title, tagline, icon      shown in the game picker
-//   minPlayers, maxPlayers
 //   comingSoon                true to list it without letting anyone choose it; it then needs nothing below
 //   leaveWarning              what leaving mid-game costs you
 //   settings                  the host's switches, if the server has any: [{ id, label, info }], info being a line about it
@@ -27,6 +26,7 @@ const GAMES = ['coup', 'mahjong']; // folders in public/games/, in the order the
 
 const games = {}; // the loaded game modules, by id
 const styles = {}; // the <link>s to their stylesheets, by id
+let limits = {}; // how many can play each game, from the server: { minPlayers, maxPlayers } by id
 let game; // the one the host picked, if any
 let ws;
 export let state; // the latest view from the server
@@ -117,6 +117,7 @@ function receive(message) {
     case 'joined':
       rejoining = false;
       saved.set({ code: message.code, token: message.token });
+      limits = message.games;
       history.replaceState(null, '', `#${message.code}`);
       break;
     case 'state':
@@ -265,17 +266,15 @@ const removeButton = (id, name) => canRemove(id) && button('Remove', () => {
 }, { className: 'quiet small', ariaLabel: `Remove ${name}` });
 
 /** A slider for the host, with a stop for each of the game's choices. Everyone else just sees the setting. */
-function timerSetting(hosting, label, type) {
-  if (!state[type]) return; // not every game has a claim timer
-  const { choices, seconds: current } = state[type];
+function timerSetting(hosting, { name, label, choices, seconds: current }) {
   const text = seconds => seconds ? `${seconds}s` : 'Off';
   const value = h('b', {}, text(current));
   const seconds = e => choices[e.target.value];
   return h('label', { className: 'timer' }, label,
     hosting && h('input', {
-      id: type, type: 'range', min: 0, max: choices.length - 1, value: choices.indexOf(current),
+      id: `timer-${name}`, type: 'range', min: 0, max: choices.length - 1, value: choices.indexOf(current),
       oninput: e => { value.textContent = e.target.ariaValueText = text(seconds(e)); },
-      onchange: e => send({ type, seconds: seconds(e) }, false),
+      onchange: e => send({ type: 'timer', timer: name, seconds: seconds(e) }, false),
       ariaValueText: text(current),
     }),
     value);
@@ -303,7 +302,7 @@ function settings(hosting) {
 export function roster(startLabel) {
   const { players, host, you } = state;
   const hosting = host === you;
-  const missing = startLabel ? game.minPlayers - players.length : 0;
+  const missing = startLabel ? limits[state.gameId].minPlayers - players.length : 0;
   return [
     h('ul', { className: 'roster' }, players.map(p => h('li', {},
       h('span', { className: 'who' }, p.name),
@@ -311,8 +310,7 @@ export function roster(startLabel) {
       removeButton(p.id, p.name),
     ))),
     startLabel && settings(hosting),
-    startLabel && timerSetting(hosting, 'Turn timer', 'turnTimer'),
-    startLabel && timerSetting(hosting, 'Claim timer', 'claimTimer'),
+    ...(startLabel ? state.timers.map(timer => timerSetting(hosting, timer)) : []),
     startLabel && (hosting
       ? button(missing > 0 ? `Waiting for ${missing === 1 ? 'another player' : `${missing} more players`}` : startLabel, () => send({ type: 'start' }), { className: 'primary', disabled: missing > 0 })
       : h('p', { className: 'hint' }, `Waiting for ${nameOf(host, null)} to start`)),
@@ -335,9 +333,9 @@ const lobby = () => h('section', { className: 'lobby' },
     h('p', { className: 'code' }, state.code),
     button('Share invite', share),
   ),
-  game && gameCard(game),
+  game && gameCard(state.gameId),
   h('div', {},
-    h('h2', {}, game ? `Players (${state.players.length} of ${game.maxPlayers})` : `Players (${state.players.length})`),
+    h('h2', {}, game ? `Players (${state.players.length} of ${limits[state.gameId].maxPlayers})` : `Players (${state.players.length})`),
     roster(game && 'Start game'),
     !game && state.host !== state.you && h('p', { className: 'hint choosing' }, choosing()),
   ),
@@ -352,18 +350,19 @@ const choosing = () => `${nameOf(state.host, null)} ${state.host === state.you ?
 const picker = () => h('div', {},
   h('h2', {}, 'Choose a game'),
   h('ul', { className: 'games' }, Object.entries(games).map(([id, g]) => {
-    const unavailable = g.comingSoon ? 'Coming soon' : state.players.length > g.maxPlayers && 'Too many players';
-    return h('li', {}, button(about(g, unavailable), () => pick(id), { className: 'game', disabled: !!unavailable }));
+    const unavailable = g.comingSoon ? 'Coming soon' : state.players.length > limits[id].maxPlayers && 'Too many players';
+    return h('li', {}, button(about(id, unavailable), () => pick(id), { className: 'game', disabled: !!unavailable }));
   })),
 );
 
 /** The game everyone is about to play. */
-const gameCard = g => h('section', { className: 'game' }, about(g));
+const gameCard = id => h('section', { className: 'game' }, about(id));
 
 /** What a game is, and what it needs. */
-function about(g, unavailable) {
-  const { minPlayers: min, maxPlayers: max } = g;
-  const needs = [min === max ? `${min} players` : `${min}–${max} players`, unavailable];
+function about(id, unavailable) {
+  const g = games[id];
+  const { minPlayers: min, maxPlayers: max } = limits[id] ?? {}; // missing if it is coming soon
+  const needs = [min && (min === max ? `${min} players` : `${min}–${max} players`), unavailable];
   return [
     h('img', { className: 'art', src: g.icon, alt: '' }),
     h('span', { className: 'about' },

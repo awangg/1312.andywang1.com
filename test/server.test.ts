@@ -231,29 +231,32 @@ test('the clock decides for players who take too long', async () => {
 
 test('the host can change the timer or turn it off before a game', async () => {
   const { clients: [ann, bo] } = await lobby('Ann', 'Bo');
-  bo.send({ type: 'turnTimer', seconds: 0 });
+  bo.send({ type: 'timer', timer: 'turn', seconds: 0 });
   assert.match((await bo.until('error')).message, /Only the host/);
-  for (const [type, seconds] of [['turnTimer', 60], ['turnTimer', '10'], ['claimTimer', 10]]) { // Coup has no claim timer
-    ann.send({ type, seconds });
+  for (const [timer, seconds] of [['turn', 60], ['turn', '10'], ['claim', 10], ['toString', 10], [undefined, 10]]) { // Coup has no claim timer
+    ann.send({ type: 'timer', timer, seconds });
     assert.match((await ann.until('error')).message, /Choose a time/);
   }
-  ann.send({ type: 'turnTimer', seconds: 10 });
-  const { turnTimer, claimTimer } = await ann.until('state', m => m.turnTimer.seconds === 10);
-  assert.deepEqual([turnTimer.choices, claimTimer], [[0, 10, 15, 20, 25, 30], undefined]);
-  ann.send({ type: 'turnTimer', seconds: 0 });
-  await ann.until('state', m => m.turnTimer.seconds === 0);
+  ann.send({ type: 'timer', timer: 'turn', seconds: 10 });
+  const { timers } = await ann.until('state', m => m.timers[0].seconds === 10);
+  assert.deepEqual(timers, [{ name: 'turn', label: 'Turn timer', choices: [0, 10, 15, 20, 25, 30], seconds: 10 }]);
+  ann.send({ type: 'timer', timer: 'turn', seconds: 0 });
+  await ann.until('state', m => m.timers[0].seconds === 0);
   ann.send({ type: 'start' });
   assert.equal((await ann.until('state', m => m.game)).clock, undefined);
-  ann.send({ type: 'turnTimer', seconds: 10 });
+  ann.send({ type: 'timer', timer: 'turn', seconds: 10 });
   assert.match((await ann.until('error')).message, /already started/);
 });
 
 /** A game that counts its rounds and remembers everyone who ever played. Moves just set the phase. */
 interface Tally { settings?: object; round: number; everyone: string[]; phase: 'turn' | 'claims' | 'over' }
 const tally: Game<Tally, { phase: Tally['phase'] }> = {
+  minPlayers: 1,
   maxPlayers: 4,
-  turnTimer: { choices: [0, 60, 120], default: 60 },
-  claimTimer: { choices: [5, 10], default: 10 },
+  timers: {
+    turn: { label: 'Turn', choices: [0, 60, 120], default: 60 },
+    claim: { label: 'Claim', choices: [5, 10], default: 10 },
+  },
   settings: { fast: false, loud: true },
   newGame: (players, previous, settings) => ({
     settings,
@@ -265,8 +268,7 @@ const tally: Game<Tally, { phase: Tally['phase'] }> = {
   timeOut: state => ({ ...state, phase: 'turn' }),
   leave: state => ({ ...state, phase: 'over' }),
   isOver: state => state.phase === 'over',
-  decision: state => state.phase,
-  claiming: state => state.phase === 'claims',
+  decision: ({ phase }) => ({ key: phase, timer: phase === 'claims' ? 'claim' : 'turn' }),
   view: (state, _, nameOf) => ({ ...state, names: state.everyone.map(nameOf) }),
 };
 
@@ -283,20 +285,20 @@ test('claims have their own timer, even with the turn timer off', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   try {
     const { clients: [ann, bo] } = await tallyRoom('Ann', 'Bo');
-    bo.send({ type: 'claimTimer', seconds: 5 });
+    bo.send({ type: 'timer', timer: 'claim', seconds: 5 });
     assert.match((await bo.until('error')).message, /Only the host/);
     for (const seconds of [0, 7, '5', undefined]) {
-      ann.send({ type: 'claimTimer', seconds });
+      ann.send({ type: 'timer', timer: 'claim', seconds });
       assert.match((await ann.until('error')).message, /Choose a time/);
     }
-    ann.send({ type: 'turnTimer', seconds: 0 });
-    assert.deepEqual((await ann.until('state', m => m.turnTimer.seconds === 0)).claimTimer, { choices: [5, 10], seconds: 10 });
-    ann.send({ type: 'claimTimer', seconds: 5 });
-    await ann.until('state', m => m.claimTimer.seconds === 5);
+    ann.send({ type: 'timer', timer: 'turn', seconds: 0 });
+    assert.deepEqual((await ann.until('state', m => m.timers[0].seconds === 0)).timers[1], { name: 'claim', label: 'Claim', choices: [5, 10], seconds: 10 });
+    ann.send({ type: 'timer', timer: 'claim', seconds: 5 });
+    await ann.until('state', m => m.timers[1].seconds === 5);
 
     ann.send({ type: 'start' });
     assert.equal((await ann.until('state', m => m.game)).clock, undefined);
-    ann.send({ type: 'claimTimer', seconds: 10 });
+    ann.send({ type: 'timer', timer: 'claim', seconds: 10 });
     assert.match((await ann.until('error')).message, /already started/);
     ann.send({ type: 'move', move: { phase: 'claims' } });
     assert.deepEqual((await ann.until('state')).clock, { total: 5_000, left: 5_000 });
@@ -310,16 +312,16 @@ test('claims have their own timer, even with the turn timer off', async () => {
 
 test('each game brings its own timers', async () => {
   const { clients: [ann] } = await tallyRoom('Ann');
-  const timers = ({ turnTimer, claimTimer }: any) => [turnTimer?.seconds, claimTimer?.seconds];
-  ann.send({ type: 'turnTimer', seconds: 120 });
+  const timers = (state: any) => state.timers?.map((t: any) => t.seconds);
+  ann.send({ type: 'timer', timer: 'turn', seconds: 120 });
   assert.deepEqual(timers(await ann.until('state')), [120, 10]);
   ann.send({ type: 'pick', game: 'coup' });
-  assert.deepEqual(timers(await ann.until('state')), [20, undefined]);
+  assert.deepEqual(timers(await ann.until('state')), [20]);
   ann.send({ type: 'pick', game: 'tally' });
   assert.deepEqual(timers(await ann.until('state')), [60, 10]);
   ann.send({ type: 'pick', game: null });
-  assert.deepEqual(timers(await ann.until('state')), [undefined, undefined]);
-  ann.send({ type: 'turnTimer', seconds: 60 });
+  assert.deepEqual(timers(await ann.until('state')), undefined);
+  ann.send({ type: 'timer', timer: 'turn', seconds: 60 });
   assert.match((await ann.until('error')).message, /Choose a game first/);
 });
 
@@ -571,7 +573,7 @@ test('history is only sent when it changes, or to someone who just arrived', asy
 test('bad requests get an error and change nothing', async () => {
   const { code, clients: [ann] } = await lobby('Ann');
   ann.send({ type: 'start' });
-  assert.match((await ann.until('error')).message, /2-6/);
+  assert.match((await ann.until('error')).message, /at least 2 players/);
   ann.send({ type: 'move', move: { type: 'pass' } });
   assert.match((await ann.until('error')).message, /not started/);
   for (const message of ['not json', 'null', '3']) {

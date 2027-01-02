@@ -49,9 +49,6 @@ test('the deal gives 13 tiles each and the dealer 14, then flips one', () => {
     assert.equal(dealt.start, (s.dice[0] + s.dice[1] - 1) % 4 * 17 + s.dice[1]);
     assert.equal(current(dealt), dealer);
   }
-  assert.throws(() => newGame(['a', 'b']), /3 or 4/);
-  assert.throws(() => newGame(['a', 'b', 'c', 'd', 'e']), /3 or 4/);
-  assert.throws(() => newGame(['a', 'a', 'b']), /unique/);
 });
 
 test('without wilds nothing is flipped, and the kind that would be wild is an ordinary tile', () => {
@@ -251,7 +248,7 @@ test('a false hu is announced and changes nothing else', () => {
   const s = game({ a: JUNK + ' 8d', b: JUNK, c: JUNK });
   const mine = apply(s, 'a', hu);
   assert.deepEqual(mine.events, [{ type: 'falseHu', player: 'a' }]);
-  assert.equal(mahjong.decision(mine), mahjong.decision(s));
+  assert.equal(mahjong.decision(mine).key, mahjong.decision(s).key);
   const thrown = play(mine, ['a', ['discard', '8d']]);
   const theirs = apply(thrown, 'b', hu);
   assert.deepEqual(theirs.events, [{ type: 'falseHu', player: 'b' }]);
@@ -345,10 +342,10 @@ test('the clock restarts for each decision, but not for each answer', () => {
   const thrown = play(s, ['a', ['discard', '9d']]);
   const answered = apply(thrown, 'b', pass);
   const drawn = apply(answered, 'c', pass);
-  assert.notEqual(mahjong.decision(s), mahjong.decision(thrown));
-  assert.equal(mahjong.decision(thrown), mahjong.decision(answered));
-  assert.notEqual(mahjong.decision(answered), mahjong.decision(drawn));
-  assert.deepEqual([s, thrown, drawn].map(s => mahjong.claiming!(s)), [false, true, false]);
+  assert.notEqual(mahjong.decision(s).key, mahjong.decision(thrown).key);
+  assert.equal(mahjong.decision(thrown).key, mahjong.decision(answered).key);
+  assert.notEqual(mahjong.decision(answered).key, mahjong.decision(drawn).key);
+  assert.deepEqual([s, thrown, drawn].map(s => mahjong.decision(s).timer), ['turn', 'claim', 'turn']);
 });
 
 test('someone who joined the room after the hand began sees no secrets', () => {

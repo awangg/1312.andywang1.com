@@ -366,8 +366,6 @@ export default {
   title: 'Putsch',
   tagline: 'Lie about who you know. Be the last one with friends in high places.',
   icon: 'assets/coup/duke.svg',
-  minPlayers: 2,
-  maxPlayers: 6,
   leaveWarning: 'You will give up your cards.',
   isOver: g => g.phase.name === 'over',
   update,

@@ -71,8 +71,8 @@ A few rules keep the games separate:
 ### Adding a game
 
 1. Write the rules in `src/games/<game>/engine.ts`, with tests in `test/games/<game>/`.
-2. Implement `Game` in `src/games/<game>/index.ts`. Take care with `view`, which decides what each player can see.
-3. Add it to `src/games/index.ts`.
+2. Implement `Game` in `src/games/<game>/index.ts`, including how many can play and its timers. Take care with `view`, which decides what each player can see.
+3. Add it to `src/games/index.ts`. `test/games/contract.test.ts` then checks that it keeps to the interface.
 4. Build its screens in `public/games/<game>/`, with images in `public/assets/<game>/`. The top of `public/shell.js` lists what `client.js` provides. Screens are always at least 704 by 480 pixels, since the site asks for a tablet or computer on anything smaller.
 5. Add it to `GAMES` in `public/shell.js`, which sets the order of the game picker.
 
