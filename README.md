@@ -23,9 +23,11 @@ One server runs every game. It handles the rooms, and each game plugs in its own
 src/
   server.ts          rooms, seats, hosting, the turn clock, WebSockets, static files
   address.ts         who a connection is from
-  random.ts          unpredictable randomness, for shuffling
   cards.ts           a standard deck, for games that use one
   game.ts            the Game interface: everything the server needs from a game
+  lib/               small helpers for the server and the games
+    check.ts         refusing what players can't do
+    random.ts        unpredictable randomness and shuffling
   games/
     index.ts         the list of games
     coup/

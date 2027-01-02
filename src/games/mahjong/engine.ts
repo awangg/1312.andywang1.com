@@ -1,4 +1,5 @@
-import { random as secure } from '../../random.ts';
+import { check } from '../../lib/check.ts';
+import { below, secure, shuffle, type Random } from '../../lib/random.ts';
 import { score } from './score.ts';
 import { TILES, isSame, isStraight, kindOf, wildAfter } from './tiles.ts';
 import type { Event, Kind, Meld, Move, Result, Rules, Score, Source, Tile } from './types.ts';
@@ -44,22 +45,7 @@ export interface State {
   scores: { players: string[]; hands: Score[] }; // never modified, only replaced, so that moves need not copy it
 }
 
-type Random = () => number;
 type Claims = Extract<Phase, { name: 'claims' }>;
-
-function check(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new Error(message);
-}
-
-const roll = (sides: number, random: Random) => Math.floor(random() * sides);
-
-function shuffle<T>(items: T[], random: Random): T[] {
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = roll(i + 1, random);
-    [items[i], items[j]] = [items[j], items[i]];
-  }
-  return items;
-}
 
 export const FULL: Rules = { wilds: true, specialHands: true, gang: true, anyPair: false };
 
@@ -69,9 +55,9 @@ export function newGame(ids: string[], previous?: State, rules = FULL, random: R
   const s: State = {
     rules,
     players: ids.map(id => ({ id, hand: [], melds: [], gone: false })),
-    dealer: nextDealer(ids, previous) ?? roll(ids.length, random),
+    dealer: nextDealer(ids, previous) ?? below(ids.length, random),
     turn: 0,
-    dice: [1 + roll(6, random), 1 + roll(6, random)],
+    dice: [1 + below(6, random), 1 + below(6, random)],
     discards: [],
     wall: shuffle(Array.from({ length: TILES }, (_, i) => i), random),
     front: 0,

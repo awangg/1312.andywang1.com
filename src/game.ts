@@ -9,6 +9,9 @@ export interface Timer {
  * it never looks inside State. Games must not import the server or each other.
  *
  * State is plain data. Functions return a new state and leave their input untouched.
+ *
+ * Only newGame and apply may refuse, by throwing a Refusal (see lib/check.ts) whose message the player is shown.
+ * Any other error, or one from any other function, is a bug and ends the game.
  */
 export interface Game<State = unknown, Move = unknown> {
   maxPlayers: number;
@@ -19,11 +22,11 @@ export interface Game<State = unknown, Move = unknown> {
   /** What the host can turn on and off between games, and how each one starts out. */
   settings?: Record<string, boolean>;
   /**
-   * Throws if that many players cannot play. `previous` is the room's last game, if it was this one.
+   * Refuses if that many players cannot play. `previous` is the room's last game, if it was this one.
    * `settings` has every one of the game's settings, if it has any.
    */
   newGame(players: string[], previous?: State, settings?: Record<string, boolean>): State;
-  /** Throws if the move is illegal. Moves come straight from the browser, so check them fully. */
+  /** Refuses if the move is illegal. Moves come straight from the browser, so check them fully. */
   apply(state: State, player: string, move: Move): State;
   /** Makes the default choice for whoever the game is waiting on. */
   timeOut(state: State): State;

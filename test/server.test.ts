@@ -5,6 +5,7 @@ import { after, afterEach, before, mock, test } from 'node:test';
 import { WebSocket } from 'ws';
 import type { Game } from '../src/game.ts';
 import { games } from '../src/games/index.ts';
+import { check } from '../src/lib/check.ts';
 import { server } from '../src/server.ts';
 
 let port: number;
@@ -512,6 +513,42 @@ test('a bug in a game ends that game, not the server', async () => {
   }
 });
 
+test('a game that fails while someone moves or leaves does not get the room stuck', async () => {
+  const log = mock.method(console, 'error', () => {});
+  const oops = () => { throw new Error('Secret details'); };
+  const refuse = () => check(false, 'Not now');
+  try {
+    for (const [broken, message] of [
+      [{ apply: oops }, { type: 'move', move: {} }],
+      [{ view: (s: Tally) => s.phase === 'claims' ? oops() : s }, { type: 'move', move: { phase: 'claims' } }],
+      [{ view: (s: Tally) => s.phase === 'claims' ? refuse() : s }, { type: 'move', move: { phase: 'claims' } }],
+      [{ leave: oops }, { type: 'leave' }],
+      [{ leave: refuse }, { type: 'leave' }],
+    ] as const) {
+      games.broken = { ...tally, ...broken } as Game;
+      const { clients: [ann, bo] } = await newRoom('Ann', 'Bo');
+      ann.send({ type: 'pick', game: 'broken' });
+      ann.send({ type: 'start' });
+      await ann.until('state', m => m.game);
+      bo.send(message);
+      const leaving = message.type === 'leave';
+      const state = await ann.until('state', m => !m.game);
+      assert.deepEqual([state.gameId, state.players.length], ['broken', leaving ? 1 : 2]);
+      assert.equal((await ann.until('error')).message, 'Something went wrong, so the game ended');
+      if (leaving) await bo.until('left');
+      ann.send({ type: 'pick', game: 'coup' });
+      await ann.until('state', m => m.gameId === 'coup');
+      for (const client of leaving ? [ann] : [ann, bo]) {
+        client.send({ type: 'leave' });
+        await client.until('left');
+      }
+    }
+    assert.equal(log.mock.callCount(), 5);
+  } finally {
+    log.mock.restore();
+  }
+});
+
 test('history is only sent when it changes, or to someone who just arrived', async () => {
   games.chronicle = { ...tally, history: (s: Tally) => s.everyone } as Game;
   const { code, clients: [ann, bo] } = await newRoom('Ann', 'Bo');
@@ -537,10 +574,10 @@ test('bad requests get an error and change nothing', async () => {
   assert.match((await ann.until('error')).message, /2-6/);
   ann.send({ type: 'move', move: { type: 'pass' } });
   assert.match((await ann.until('error')).message, /not started/);
-  ann.socket.send('not json');
-  await ann.until('error');
-  ann.socket.send('null');
-  await ann.until('error');
+  for (const message of ['not json', 'null', '3']) {
+    ann.socket.send(message);
+    assert.equal((await ann.until('error')).message, 'Invalid message');
+  }
 
   const guest = await connect();
   for (const [message, error] of [
