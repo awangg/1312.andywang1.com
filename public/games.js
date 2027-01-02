@@ -4,7 +4,7 @@
 import { h } from './dom.js';
 import { state } from './state.js';
 
-const GAMES = ['coup', 'mahjong']; // folders in public/games/, in the order the picker lists them
+const GAMES = ['coup', 'mahjong', 'bs']; // folders in public/games/, in the order the picker lists them
 
 /** @type {Record<string, import('./kit.js').GameClient>} */
 export const games = {}; // by id, once loaded

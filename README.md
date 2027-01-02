@@ -41,6 +41,7 @@ src/
       index.ts       connects the Coup engine to the Game interface
       engine.ts      the rules
     mahjong/         the same, plus score.ts for winning hands and RULES.md for the house rules
+    bs/              the same, with its own RULES.md
 public/              plain HTML, CSS and JavaScript, with no build step
   index.html
   shell.js           starts the site and draws whichever screen it should be on
@@ -59,6 +60,7 @@ public/              plain HTML, CSS and JavaScript, with no build step
       client.js      the table and controls
       style.css
     mahjong/
+    bs/
   assets/            images, in a folder per game, plus cards/ for the shared deck
 test/
   cards.test.ts
@@ -68,6 +70,7 @@ test/
     coup/
       engine.test.ts
     mahjong/         also plays whole random hands
+    bs/              also plays whole random games
 ```
 
 A few rules keep the games separate:
