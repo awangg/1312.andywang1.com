@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { apply, leave, newGame, timeOut, type State } from '../../../src/games/mahjong/engine.ts';
+import { FULL, apply, leave, newGame, timeOut, type State } from '../../../src/games/mahjong/engine.ts';
 import { mahjong } from '../../../src/games/mahjong/index.ts';
 import type { Move, Tile } from '../../../src/games/mahjong/types.ts';
 
@@ -102,7 +102,9 @@ export function simulate(ids: string[], hands: number, seed: number) {
   const ended = { won: 0, robbed: 0, gangDraw: 0, exhausted: 0 };
   let s: State | undefined;
   for (let hand = 0; hand < hands; hand++) {
-    s = newGame(ids, s && { ...s, scores: { ...s.scores, hands: [] } }, random);
+    const on = () => random() < 0.5;
+    const rules = on() ? FULL : { wilds: on(), specialHands: on(), gang: on(), anyPair: on() };
+    s = newGame(ids, s && { ...s, scores: { ...s.scores, hands: [] } }, rules, random);
     const careless = random() < 0.2; // so the wall sometimes runs out
     const quitter = random() < 0.1 ? ids[Math.floor(random() * ids.length)] : undefined;
     try {
@@ -127,12 +129,16 @@ export function simulate(ids: string[], hands: number, seed: number) {
       const { result } = s.phase;
       const { points } = s.scores.hands.at(-1)!;
       assert.equal(Object.values(points).reduce((a, b) => a + b, 0), 0);
+      if (!rules.gang) assert.ok(s.players.every(p => p.melds.every(m => m.type !== 'gang')));
+      if (!rules.wilds) assert.equal(s.wild, undefined);
       if (!result) ended.exhausted++;
       else {
         ended.won++;
         if (result.source.type === 'robbed') ended.robbed++;
         if (result.source.type === 'draw' && result.source.gang) ended.gangDraw++;
         assert.equal(result.payments.length, ids.length - 1);
+        if (!rules.specialHands) assert.deepEqual([...result.big, ...result.medium], []);
+        if (!rules.wilds) assert.ok(result.payments.every(p => !p.doublings.includes('ying')));
         assert.ok(Object.entries(points).every(([id, n]) => id === result.winner ? n > 0 : n < 0));
       }
     } catch (error) {

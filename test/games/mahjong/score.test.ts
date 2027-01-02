@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FULL } from '../../../src/games/mahjong/engine.ts';
 import { score } from '../../../src/games/mahjong/score.ts';
 import { is258, isHonor, isSame, isStraight, kindOf, suitOf, wildAfter } from '../../../src/games/mahjong/tiles.ts';
-import type { Claim, Kind, Meld, Source, Tile } from '../../../src/games/mahjong/types.ts';
+import type { Claim, Kind, Meld, Rules, Source, Tile } from '../../../src/games/mahjong/types.ts';
 
 // Hands are written like '123d 55b 99c ESWNZFB': dots, bamboo, characters and honors, with * for a wild.
 const HONOR = 'ESWNZFB';
@@ -30,6 +31,7 @@ interface Options {
   source?: Source;
   dealer?: string;
   wild?: string;
+  rules?: Partial<Rules>;
   gangs?: Record<string, number>; // of the other players
 }
 
@@ -37,13 +39,14 @@ const DRAW: Source = { type: 'draw', gang: false };
 const discard = (from: string): Source => ({ type: 'discard', from });
 
 /** Player a wins, on b's discard and with d dealing unless told otherwise. */
-function win(text: string, { melds = [], last, source = discard('b'), dealer: dealt = 'd', wild = '9c', gangs = {} }: Options = {}) {
+function win(text: string, { melds = [], last, source = discard('b'), dealer: dealt = 'd', wild = '9c', rules, gangs = {} }: Options = {}) {
   const tiles = dealer(kind(wild));
   const shown = melds.map(([type, text, from]): Meld => ({ type, tiles: tiles(text), ...(from && { from }) }));
   const hand = tiles(text);
   const other = (id: string) => ({ id, melds: Array.from({ length: gangs[id] ?? 0 }, (): Meld => ({ type: 'gang', tiles: [0, 1, 2, 3] })) });
   return score({
-    winner: 'a', dealer: dealt, wild: kind(wild), hand, source,
+    winner: 'a', dealer: dealt, hand, source, rules: { ...FULL, ...rules },
+    ...(rules?.wilds !== false && { wild: kind(wild) }),
     players: [{ id: 'a', melds: shown }, other('b'), other('c'), other('d')],
     tile: last ? hand.find(t => kindOf(t) === kind(last))! : hand.at(-1)!,
   });
@@ -272,6 +275,7 @@ test('agrees with brute force on random hands', () => {
     for (let n = 0; n < wilds; n++) hand[n] = wild * 4 + n;
 
     const claim: Claim = {
+      rules: FULL,
       winner: 'a', dealer: 'c', players: [{ id: 'a', melds }, { id: 'b', melds: [] }, { id: 'c', melds: [] }],
       hand, tile: hand.at(-1 - random(hand.length - wilds))!, wild, source: random(2) ? DRAW : discard('c'),
     };
@@ -284,6 +288,28 @@ test('agrees with brute force on random hands', () => {
     else losses++;
   }
   assert(wins > 500 && losses > 300, `${wins} wins, ${losses} losses`);
+});
+
+test('the settings change what wins and what it pays', () => {
+  const simple = { wilds: false, specialHands: false, gang: false, anyPair: true };
+  const plain = '123d 456d 789b 111c EE';
+  assert.equal(hus(plain), undefined); // the pair has to be 2, 5 or 8
+  assert.equal(hus(plain, { rules: { anyPair: true } }), '');
+  assert.deepEqual(pays(plain, { rules: simple }), { b: 2, c: 1, d: 2 });
+  assert.deepEqual(pays(plain, { rules: simple, source: DRAW }), { b: 2, c: 2, d: 4 });
+  assert.deepEqual(pays(plain, { rules: { anyPair: true } }), { b: 4, c: 2, d: 4 }); // no wilds used, which doubles
+
+  for (const special of ['11d 22d 44b 66b 77c EE SS', 'EESSWWNNZZFFBB', '258d 258d 258b 258c 25c']) {
+    assert.equal(hus(special, { rules: simple }), undefined, special);
+  }
+  const oneSuit = '123d 456d 789d 111d 22d';
+  assert.equal(hus(oneSuit, { source: DRAW }), 'menQianQing qingYiSe');
+  assert.equal(hus(oneSuit, { source: DRAW, rules: { specialHands: false } }), '');
+  assert.equal(hus('123d 456d 789d 111d 33d', { rules: { specialHands: false } }), undefined); // and now its pair matters
+
+  const withWild = '123d 456d 789b 11c 9c 22c';
+  assert.equal(hus(withWild), '');
+  assert.equal(hus(withWild, { rules: { wilds: false } }), undefined);
 });
 
 test('a hand with four wilds is quick to score', () => {

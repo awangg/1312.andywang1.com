@@ -39,15 +39,20 @@ function arranges(counts: number[], wilds: number, sets: number, pair: boolean, 
 }
 
 /** Every way the hand wins that could pay differently, or none if it does not win. */
-export function readings({ winner, players, hand, tile, wild, source }: Claim): Reading[] {
+export function readings({ winner, players, hand, tile, wild, source, rules }: Claim): Reading[] {
   const { melds } = players.find(p => p.id === winner)!;
   const sets = 4 - melds.length;
   if (sets < 0 || hand.length !== sets * 3 + 2) return [];
 
   const counts = Array<number>(KINDS).fill(0);
   for (const t of hand) counts[kindOf(t)]++;
-  const wilds = counts[wild];
-  counts[wild] = 0;
+  const wilds = wild === undefined ? 0 : counts[wild];
+  if (wild !== undefined) counts[wild] = 0;
+
+  const plainPair: Test = rules.anyPair ? () => true : is258;
+  if (!rules.specialHands) {
+    return arranges(counts, wilds, sets, true, () => true, plainPair) ? [{ big: [], medium: [], fours: 0 }] : [];
+  }
 
   const drawn = source.type === 'draw';
   const claimed = melds.every(m => m.from !== undefined);
@@ -79,7 +84,7 @@ export function readings({ winner, players, hand, tile, wild, source }: Claim): 
   const found: Reading[] = [];
   for (const { big, allowed, anyShape } of options) {
     if (!real.every(allowed)) continue;
-    const pairOk: Test = big.length ? () => true : is258;
+    const pairOk: Test = big.length ? () => true : plainPair;
     const fits = (tiles: number[], spare: number, n: number) => anyShape || arranges(tiles, spare, n, true, allowed, pairOk);
     if (fits(counts, wilds, sets)) {
       const pengPengHu = triplets && (!sets || (completes && fits(afterTriplet, wilds - gaps, 0)));

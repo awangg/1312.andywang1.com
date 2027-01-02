@@ -134,10 +134,8 @@
 .mj-scroll :is(th, td) { padding: .375rem .625rem; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
 .mj-scroll th:first-child { text-align: left; }
 .mj-scroll th { overflow-wrap: anywhere; }
-.mj-why { min-height: 0; padding: .125rem .25rem; margin: -.125rem -.25rem; border: 0; border-bottom: 1px dotted; border-radius: 0; background: none; color: inherit; font: inherit; cursor: help; }
-.mj-tip { position: fixed; inset: auto; margin: 0; padding: .5rem .75rem; border: 0; border-radius: .5rem; background: var(--text); color: var(--on-fill); font-size: .9375rem; line-height: 1.5; text-align: left; pointer-events: none; }
-.mj-tip > span { display: block; }
-.mj-tip > span:last-child { font-weight: 700; }
+.mj-why { padding: .125rem .25rem; margin: -.125rem -.25rem; border-bottom: 1px dotted; cursor: help; }
+.mj-scores .tip > span:last-child { font-weight: 700; }
 .mj-scores :is(thead, tfoot) { position: sticky; z-index: 1; background: var(--ground); }
 .mj-scores thead { top: 0; }
 .mj-scores tfoot { bottom: 0; }

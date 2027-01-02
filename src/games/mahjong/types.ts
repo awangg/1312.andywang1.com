@@ -6,6 +6,14 @@ export type Tile = number;
 /** 0-33: dots 1-9, bamboo 1-9, characters 1-9, east, south, west, north, zhong, fa, bai. */
 export type Kind = number;
 
+/** What the host can turn on and off. RULES.md says what each one changes. */
+export interface Rules {
+  wilds: boolean;
+  specialHands: boolean;
+  gang: boolean;
+  anyPair: boolean;
+}
+
 /** A set on the table. `from` is who it was claimed from, and is missing for a gang drawn entirely by its owner. */
 export interface Meld {
   type: 'chi' | 'peng' | 'gang';
@@ -28,8 +36,9 @@ export interface Claim {
   players: { id: string; melds: Meld[] }[]; // in turn order, winner included
   hand: Tile[]; // the winner's tiles that are not in melds, including the winning tile
   tile: Tile; // the winning tile
-  wild: Kind;
+  wild?: Kind; // missing if there are no wilds
   source: Source;
+  rules: Rules;
 }
 
 export type Doubling = 'winnerGang' | 'ownGang' | 'ying' | 'fourOfAKind' | 'gangDraw';
@@ -97,7 +106,8 @@ export interface View {
   drawn?: Tile; // what you just drew, on your own turn
   discards: Tile[]; // everyone's, oldest first, without claimed ones
   dice: [number, number];
-  die?: 0 | 1; // missing until picked, as are flipped and wild
+  rules: Rules;
+  die?: 0 | 1; // missing until picked, as are flipped and wild, which also need wilds to be on
   flipped?: Tile;
   wild?: Kind;
   /**

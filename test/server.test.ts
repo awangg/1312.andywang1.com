@@ -248,12 +248,14 @@ test('the host can change the timer or turn it off before a game', async () => {
 });
 
 /** A game that counts its rounds and remembers everyone who ever played. Moves just set the phase. */
-interface Tally { round: number; everyone: string[]; phase: 'turn' | 'claims' | 'over' }
+interface Tally { settings?: object; round: number; everyone: string[]; phase: 'turn' | 'claims' | 'over' }
 const tally: Game<Tally, { phase: Tally['phase'] }> = {
   maxPlayers: 4,
   turnTimer: { choices: [0, 60, 120], default: 60 },
   claimTimer: { choices: [5, 10], default: 10 },
-  newGame: (players, previous) => ({
+  settings: { fast: false, loud: true },
+  newGame: (players, previous, settings) => ({
+    settings,
     round: (previous?.round ?? 0) + 1,
     everyone: [...new Set([...(previous?.everyone ?? []), ...players])],
     phase: 'turn',
@@ -318,6 +320,35 @@ test('each game brings its own timers', async () => {
   assert.deepEqual(timers(await ann.until('state')), [undefined, undefined]);
   ann.send({ type: 'turnTimer', seconds: 60 });
   assert.match((await ann.until('error')).message, /Choose a game first/);
+});
+
+test('the host can change the settings between games', async () => {
+  const { clients: [ann, bo] } = await tallyRoom('Ann', 'Bo');
+  bo.send({ type: 'settings', settings: { fast: true } });
+  assert.match((await bo.until('error')).message, /Only the host/);
+  for (const settings of [{ slow: true }, { fast: 1 }, { fast: true, toString: true }]) {
+    ann.send({ type: 'settings', settings });
+    assert.match((await ann.until('error')).message, /from the list/);
+  }
+  ann.send({ type: 'settings', settings: { fast: true } });
+  assert.deepEqual((await bo.until('state', m => m.settings.fast)).settings, { fast: true, loud: true });
+  ann.send({ type: 'start' });
+  assert.deepEqual((await ann.until('state', m => m.game)).game.settings, { fast: true, loud: true });
+  ann.send({ type: 'settings', settings: { loud: false } });
+  assert.match((await ann.until('error')).message, /already started/);
+  ann.send({ type: 'move', move: { phase: 'over' } });
+  ann.send({ type: 'settings', settings: { fast: false, loud: false } });
+  await ann.until('state', m => !m.settings.fast);
+  ann.send({ type: 'start' });
+  assert.deepEqual((await ann.until('state', m => m.game.round === 2)).game.settings, { fast: false, loud: false });
+
+  ann.send({ type: 'move', move: { phase: 'over' } });
+  ann.send({ type: 'pick', game: 'coup' });
+  await ann.until('state', m => m.gameId === 'coup' && !m.settings);
+  ann.send({ type: 'settings', settings: { fast: true } });
+  assert.match((await ann.until('error')).message, /no settings/);
+  ann.send({ type: 'pick', game: 'tally' });
+  assert.deepEqual((await ann.until('state', m => m.gameId === 'tally')).settings, { fast: false, loud: true });
 });
 
 test('a new game follows on from the last, and still knows who left', async () => {

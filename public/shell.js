@@ -9,6 +9,8 @@
 //   phone(game)               the elements phones get instead of the table, if largeScreen
 //   comingSoon                true to list it without letting anyone choose it; it then needs nothing below
 //   leaveWarning              what leaving mid-game costs you
+//   settings                  the host's switches, if the server has any: [{ id, label, info }], info being a line about it
+//   presets                   [{ label, settings }], each with a value for every setting
 //   isOver(game)
 //   update(before, next)      called before each draw, when `state` is already `next`; `before` may be undefined
 //   reset()                   you left the game or the room, so forget anything kept about it
@@ -43,6 +45,30 @@ export function h(tag, props, ...children) {
   element.append(...children.flat().filter(c => c || c === 0));
   return element;
 }
+
+/** A label that explains itself, one line per item, when you point at it, tap it or tab to it. */
+export function tip(label, lines, props) {
+  const box = h('span', { className: 'tip', popover: 'manual', ariaHidden: 'true' }, lines.map(line => h('span', {}, line)));
+  const show = e => {
+    if (!box.matches(':popover-open')) box.showPopover();
+    const at = e.currentTarget.getBoundingClientRect();
+    const { width, height } = box.getBoundingClientRect();
+    const below = at.bottom + 6 + height < innerHeight;
+    box.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, (at.left + at.right - width) / 2))}px`;
+    box.style.top = `${below ? at.bottom + 6 : at.top - height - 6}px`;
+  };
+  const hide = () => box.hidePopover();
+  return [h('span', {
+    role: 'button', tabIndex: 0, ...props,
+    onpointerenter: show, onfocus: show, onclick: show, onblur: hide,
+    onpointerleave: e => { if (e.pointerType !== 'touch') hide(); }, // lifting a finger counts as leaving
+  }, label), box];
+}
+
+// Tapping anywhere else closes a tip. Safari doesn't focus what you tap, so blur isn't enough.
+document.addEventListener('pointerdown', e => {
+  for (const box of document.querySelectorAll('.tip:popover-open')) if (!box.previousElementSibling.contains(e.target)) box.hidePopover();
+});
 
 export const button = (label, onclick, props) => h('button', { type: 'button', onclick, ...props }, label);
 
@@ -258,6 +284,24 @@ function timerSetting(hosting, label, type) {
     value);
 }
 
+/** The name of the preset in use, if any. */
+const presetName = () => game.presets.find(p => Object.entries(p.settings).every(([id, on]) => state.settings[id] === on))?.label;
+
+/** Switches for the host. Everyone else sees them too, but can't change them. */
+function settings(hosting) {
+  if (!state.settings) return;
+  const current = presetName();
+  const change = values => send({ type: 'settings', settings: values }, false);
+  return h('fieldset', { className: 'settings', disabled: !hosting },
+    h('legend', {}, 'Rules: ', h('b', {}, current ?? 'Custom')),
+    hosting && h('div', { className: 'presets' }, game.presets.map(p =>
+      button(p.label, () => change(p.settings), { id: `preset-${p.label}`, ariaPressed: String(p.label === current) }))),
+    h('ul', {}, game.settings.map(({ id, label, info }) => h('li', {},
+      h('label', {}, h('input', { id: `setting-${id}`, type: 'checkbox', checked: state.settings[id], onchange: e => change({ [id]: e.target.checked }) }), label),
+      tip('i', [info], { className: 'info', ariaLabel: `${label}: ${info}` })))),
+  );
+}
+
 /** Who is in the room, and the host's buttons to start or change the game if a label is given. */
 export function roster(startLabel) {
   const { players, host, you } = state;
@@ -269,6 +313,7 @@ export function roster(startLabel) {
       h('span', { className: 'tag' }, [p.id === you && 'you', p.id === host && 'host', !p.online && 'offline'].filter(Boolean).join(', ')),
       removeButton(p.id, p.name),
     ))),
+    startLabel && settings(hosting),
     startLabel && timerSetting(hosting, 'Turn timer', 'turnTimer'),
     startLabel && timerSetting(hosting, 'Claim timer', 'claimTimer'),
     startLabel && (hosting
@@ -363,6 +408,7 @@ function help() {
     button('Close', () => $('help').close(), { className: 'primary' }),
   );
   $('help').showModal();
+  $('help').scrollTop = 0; // opening it focuses the button at the end
 }
 
 /** Applies one game's stylesheet, or none. */

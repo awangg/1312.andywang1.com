@@ -1,6 +1,6 @@
 // The end of a hand, and the score table.
 
-import { h, nameOf, playerColor, roster, state } from '../../shell.js';
+import { h, nameOf, playerColor, roster, state, tip } from '../../shell.js';
 import { face } from './tiles.js';
 
 const HUS = {
@@ -52,20 +52,7 @@ function breakdown(result, id, name) {
   return [`Base ${base}`, ...husOf(result), ...doubled(doublings), `Pays ${total}`];
 }
 
-/** Points that explain themselves when you point at them, tap them or tab to them. */
-function explained(points, lines) {
-  const tip = h('span', { className: 'mj-tip', popover: 'manual', ariaHidden: 'true' }, lines.map(line => h('span', {}, line)));
-  const show = e => {
-    tip.showPopover();
-    const at = e.currentTarget.getBoundingClientRect();
-    const { width, height } = tip.getBoundingClientRect();
-    const below = at.bottom + 6 + height < innerHeight;
-    tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, at.right - width))}px`;
-    tip.style.top = `${below ? at.bottom + 6 : at.top - height - 6}px`;
-  };
-  const hide = () => tip.hidePopover();
-  return [h('button', { type: 'button', className: 'mj-why', ariaLabel: `${points}. ${lines.join(', ')}`, onpointerenter: show, onfocus: show, onpointerleave: hide, onblur: hide }, points), tip];
-}
+const explained = (points, lines) => tip(points, lines, { className: 'mj-why', ariaLabel: `${points}. ${lines.join(', ')}` });
 
 /** Names on top, a row for each hand, and totals. */
 export function scores({ scorers: players }) {
@@ -95,7 +82,7 @@ export function over(g, heading, showTable) {
     h('section', {},
       h('div', { className: 'row' }, h('h2', {}, heading), showTable),
       h('p', { className: 'lead' }, result ? how(result) : 'The wall ran out. Nobody pays, and the dealer stays.'),
-      result && h('ul', { className: 'mj-hus' }, (husOf(result).length ? husOf(result) : ['No bonus hands']).map(text => h('li', {}, text))),
+      result && g.rules.specialHands && h('ul', { className: 'mj-hus' }, (husOf(result).length ? husOf(result) : ['No bonus hands']).map(text => h('li', {}, text))),
       hands(g),
     ),
     h('div', {},
