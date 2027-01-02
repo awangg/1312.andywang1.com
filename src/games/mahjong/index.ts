@@ -1,5 +1,6 @@
+import { FULL } from '../../../public/shared/mahjong.js';
 import type { Game } from '../../game.ts';
-import { FULL, apply, leave, newGame, timeOut, type Phase, type State } from './engine.ts';
+import { apply, leave, newGame, timeOut, type Phase, type State } from './engine.ts';
 import type { Move, Rules, View, ViewPhase } from './types.ts';
 
 /** Says who has answered a discard, but not what they answered. */

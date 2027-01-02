@@ -2,11 +2,12 @@
 // for what the server sends. The game gives no hints, so nothing here points out what your tiles can do.
 
 import { button, clock, h, move, nameOf, playerColor, render, rich, state, verb, who } from '../../kit.js';
+import { FULL, SIMPLE, kindOf } from '../../shared/mahjong.js';
 import { calm, forget, getMode, getPicked, isHeld, setMode, sync, tray } from './hand.js';
 import { help } from './help.js';
 import { layout, stacks } from './layout.js';
 import { over, scores } from './result.js';
-import { die, face, faceOf, kindName, kindOf, shortName } from './tiles.js';
+import { die, face, faceOf, kindName, shortName } from './tiles.js';
 
 const NEEDS = { chi: 2, peng: 2, gang: 3 }; // tiles from your hand to claim a discard
 const SEATS = ['bottom', 'right', 'top', 'left'];
@@ -291,8 +292,8 @@ export default /** @satisfies {import('../../kit.js').GameClient} */ ({
     { id: 'anyPair', label: 'Any pair', info: 'The pair can be any tile, not just 2s, 5s or 8s.' },
   ],
   presets: [
-    { label: 'Simple', settings: { wilds: false, specialHands: false, gang: false, anyPair: true } },
-    { label: 'Full', settings: { wilds: true, specialHands: true, gang: true, anyPair: false } },
+    { label: 'Simple', settings: SIMPLE },
+    { label: 'Full', settings: FULL },
   ],
   leaveWarning: 'Your tiles will be thrown for you, and you still pay if you lose this hand.',
   again: 'Next hand',

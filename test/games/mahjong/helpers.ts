@@ -1,11 +1,10 @@
-import { FULL, type State } from '../../../src/games/mahjong/engine.ts';
+import { FULL } from '../../../public/shared/mahjong.js';
+import type { State } from '../../../src/games/mahjong/engine.ts';
 import type { Kind, Rules, Tile } from '../../../src/games/mahjong/types.ts';
 
 /** Kinds written like '123d 55b 7c 1z': dots, bamboo, characters, and z for honors, where 1-7 is east to bai. */
 export const kinds = (text: string): Kind[] =>
   [...text.matchAll(/(\d+)([dbcz])/g)].flatMap(([, digits, suit]) => [...digits].map(n => 'dbcz'.indexOf(suit) * 9 + Number(n) - 1));
-
-export const SIMPLE: Rules = { wilds: false, specialHands: false, gang: false, anyPair: true };
 
 interface Setup {
   rules?: Rules;

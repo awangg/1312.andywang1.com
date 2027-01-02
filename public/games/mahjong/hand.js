@@ -1,7 +1,8 @@
 // Your tiles: the order you keep them in, which are picked, and dragging them around or onto the table.
 
 import { button, h, render } from '../../kit.js';
-import { face, kindName, kindOf } from './tiles.js';
+import { kindOf } from '../../shared/mahjong.js';
+import { face, kindName } from './tiles.js';
 
 const KEY = 'mahjong-hand';
 let { order = [], picked = [], mode, moment } = JSON.parse(localStorage.getItem(KEY) ?? '{}');

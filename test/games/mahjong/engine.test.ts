@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { apply, leave, newGame, timeOut, type State } from '../../../src/games/mahjong/engine.ts';
 import { mahjong } from '../../../src/games/mahjong/index.ts';
 import type { Move, Tile, View } from '../../../src/games/mahjong/types.ts';
-import { SIMPLE, game, kinds } from './helpers.ts';
+import { SIMPLE } from '../../../public/shared/mahjong.js';
+import { game, kinds } from './helpers.ts';
 
 const pass: Move = { type: 'pass' };
 const hu: Move = { type: 'hu' };

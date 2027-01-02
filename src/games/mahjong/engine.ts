@@ -1,3 +1,4 @@
+import { FULL } from '../../../public/shared/mahjong.js';
 import { check } from '../../lib/check.ts';
 import { below, secure, shuffle, type Random } from '../../lib/random.ts';
 import { score } from './score.ts';
@@ -46,8 +47,6 @@ export interface State {
 }
 
 type Claims = Extract<Phase, { name: 'claims' }>;
-
-export const FULL: Rules = { wilds: true, specialHands: true, gang: true, anyPair: false };
 
 export function newGame(ids: string[], previous?: State, rules = FULL, random: Random = secure): State {
   const s: State = {

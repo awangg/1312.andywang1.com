@@ -50,6 +50,7 @@ public/              plain HTML, CSS and JavaScript, with no build step
   connection.js      the WebSocket, and coming back to your seat
   state.js           what the server last sent, and putting it into words
   dom.js             building elements
+  shared/            facts the server needs too, such as what a card's number means and what an action costs
   kit.js             everything above that games can use, and what they must provide
   cards.js           draws the cards
   style.css          shared styles
@@ -72,6 +73,7 @@ test/
 A few rules keep the games separate:
 
 - **Games never import the server or each other.** The server only uses a game through the `Game` interface, and never looks inside its state.
+- **Facts are written once.** Anything both sides need goes in `public/shared/`, as JavaScript with types in comments, so that it needs no build step. It must not import anything else.
 - **Game state is plain data.** Engine functions return a new state and leave the old one unchanged, which keeps the rules easy to test.
 - **The server decides everything.** Browsers send moves, and the engine checks them. Each player is sent only what they may see, so secrets such as other players' hands never leave the server.
 

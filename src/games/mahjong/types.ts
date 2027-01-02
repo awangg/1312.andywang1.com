@@ -1,18 +1,8 @@
 // The shapes shared by the rules, the scoring and the browser. The rules are in RULES.md.
 
-/** 0-135, four copies of each kind in a row: kind = floor(tile / 4). */
-export type Tile = number;
+import type { Kind, Rules, Tile } from '../../../public/shared/mahjong.js';
 
-/** 0-33: dots 1-9, bamboo 1-9, characters 1-9, east, south, west, north, zhong, fa, bai. */
-export type Kind = number;
-
-/** What the host can turn on and off. RULES.md says what each one changes. */
-export interface Rules {
-  wilds: boolean;
-  specialHands: boolean;
-  gang: boolean;
-  anyPair: boolean;
-}
+export type { Kind, Rules, Tile };
 
 /** A set on the table. `from` is who it was claimed from, and is missing for a gang drawn entirely by its owner. */
 export interface Meld {
