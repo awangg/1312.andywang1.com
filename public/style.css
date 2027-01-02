@@ -23,17 +23,25 @@ body {
 
 h1, h2, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-h1 { font-size: 3.5rem; font-weight: 900; line-height: 1; letter-spacing: -.03em; color: var(--accent); }
+h1 { font-size: 5rem; font-weight: 900; line-height: 1; letter-spacing: -.03em; color: var(--accent); }
 h2 { font-size: 1.25rem; line-height: 1.25; text-wrap: balance; }
 
 #app {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-width: 34rem;
+  max-width: 80rem;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: max(.5rem, env(safe-area-inset-top)) 1rem 0;
+  padding: max(.5rem, env(safe-area-inset-top)) 2rem 0;
+}
+
+/* Phones, and windows too small to play in, only get a message. Everything behind it carries on.
+   Not while typing a name or room code, since the keyboard makes the window shorter on some tablets */
+#small { display: none; }
+@media (width < 44rem) or (height < 30rem) {
+  body:not(:has(form input:focus)) > * { display: none !important; }
+  body:not(:has(form input:focus)) > #small { display: grid !important; place-content: center; gap: 1rem; min-height: 100dvh; padding: 1.5rem; text-align: center; text-wrap: balance; }
 }
 
 /* Controls */
@@ -74,7 +82,7 @@ input { width: 100%; min-width: 0; }
 
 /* Home and lobby */
 
-.home { display: grid; gap: 1rem; width: min(100%, 22rem); margin: auto; padding-block: 1.5rem; text-align: center; }
+.home { display: grid; gap: 1rem; width: 22rem; margin: auto; padding-block: 1.5rem; text-align: center; }
 /* As tall as the title and form leave room for */
 .photo { justify-self: center; height: clamp(10rem, 100dvh - 34rem, 30rem); max-width: 100%; aspect-ratio: 669 / 960; object-fit: cover; border-radius: .75rem; }
 .lead { font-size: 1.125rem; text-wrap: pretty; }
@@ -87,11 +95,14 @@ header { display: flex; align-items: center; }
 header button { padding-inline: .375rem; font-size: .9375rem; white-space: nowrap; }
 header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; font-weight: 900; }
 
-.lobby { display: grid; gap: 2rem; margin: auto 0; padding-block: 1rem 2rem; }
+.lobby { display: grid; gap: clamp(1rem, 3dvh, 2rem); width: min(100%, 44rem); margin: auto; padding-block: 1rem 2rem; font-size: 1.25rem; }
+.lobby h2 { font-size: 1.75rem; }
 .lobby > div { display: grid; gap: .75rem; }
+.lobby > div > button { min-height: 3.5rem; }
 .invite { text-align: center; }
-.code { font-size: 3.5rem; font-weight: 900; line-height: 1; letter-spacing: .1em; }
+.code { font-size: clamp(4rem, 12dvh, 9rem); font-weight: 900; line-height: 1; letter-spacing: .1em; }
 .roster li { display: flex; align-items: center; gap: .5rem; min-height: 3rem; border-bottom: 1px solid var(--line); }
+.lobby .roster li { min-height: clamp(2.75rem, 6dvh, 3.5rem); }
 .timer { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; }
 .timer input { flex: 1; min-width: 0; max-width: 16rem; height: 2.75rem; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
 .timer b { min-width: 2.75rem; }
@@ -108,7 +119,7 @@ header strong { margin-right: auto; color: var(--accent); font-size: 1.25rem; fo
 .presets [aria-pressed=true] { background: var(--text); border-color: var(--text); color: var(--on-fill); }
 .info { display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border: 1px solid var(--muted); border-radius: 50%; color: var(--muted); font-size: .875rem; font-weight: 700; line-height: 1; cursor: help; position: relative; }
 .info::after { content: ''; position: absolute; inset: -.75rem; } /* easier to tap */
-.tip { position: fixed; inset: auto; width: max-content; max-width: min(20rem, calc(100vw - 1rem)); margin: 0; padding: .5rem .75rem; border: 0; border-radius: .5rem; background: var(--text); color: var(--on-fill); font-size: .9375rem; font-weight: 400; line-height: 1.5; text-align: left; pointer-events: none; }
+.tip { position: fixed; inset: auto; width: max-content; max-width: 20rem; margin: 0; padding: .5rem .75rem; border: 0; border-radius: .5rem; background: var(--text); color: var(--on-fill); font-size: .9375rem; font-weight: 400; line-height: 1.5; text-align: left; pointer-events: none; }
 .tip > span { display: block; }
 
 /* Choosing a game */
@@ -123,34 +134,14 @@ button.game:disabled { opacity: .65; }
 .about b { font-size: 1.25rem; line-height: 1.25; }
 .needs { display: flex; flex-wrap: wrap; gap: .25rem; font-size: .875rem; }
 .needs span { padding: 0 .5rem; border-radius: .25rem; background: var(--dock); color: var(--muted); }
-.warning { flex-basis: 100%; color: var(--danger); font-weight: 600; }
 .choosing { padding-block: .75rem; text-align: center; }
-
-/* Instead of a game that doesn't fit on a phone */
-.notice { display: grid; gap: 1rem; margin: auto 0; padding-block: 2rem; text-align: center; text-wrap: balance; }
-.notice .tiles { display: flex; justify-content: center; gap: .5rem; }
-.notice .tiles img { width: 4rem; }
-.after { display: grid; gap: .75rem; padding-bottom: 2rem; }
 
 /* Time left to decide. Goes in the game's button panel */
 .clock { position: absolute; inset: -2px 1rem auto; height: 4px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: drain var(--total) linear calc(-1 * var(--gone)) both, hurry .3s calc(var(--total) - 5s - var(--gone)) forwards; }
 @keyframes drain { to { transform: scaleX(0); } }
 @keyframes hurry { to { background: var(--danger); } }
 
-/* Tablets and up */
-
-@media (min-width: 44rem) {
-  #app { max-width: 80rem; padding-inline: 2rem; }
-
-  .home h1 { font-size: 5rem; }
-
-  .lobby { gap: clamp(1rem, 3dvh, 2rem); width: min(100%, 44rem); margin: auto; font-size: 1.25rem; }
-  .lobby .code { font-size: clamp(4rem, 12dvh, 9rem); }
-  .lobby h2 { font-size: 1.75rem; }
-  .lobby > div > button { min-height: 3.5rem; }
-  .lobby .roster li { min-height: clamp(2.75rem, 6dvh, 3.5rem); }
-}
-
+/* Large windows */
 @media (min-width: 75rem) and (min-height: 54rem) {
   #app { max-width: 120rem; padding-inline: 8vw; }
 }
@@ -161,7 +152,7 @@ button.game:disabled { opacity: .65; }
 #toast { position: fixed; inset: 1rem 1rem auto; z-index: 2; max-width: 32rem; margin: 0 auto; padding: .75rem 1rem; border-radius: .5rem; background: var(--text); color: var(--on-fill); font-weight: 600; }
 #toast:empty { display: none; }
 
-dialog { width: min(32rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.25rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--ground); color: var(--text); }
+dialog { width: 32rem; max-height: calc(100dvh - 2rem); padding: 1.25rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--ground); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog > * + * { margin-top: .75rem; }
 #help ul { display: grid; gap: .5rem; padding-left: 1.125rem; list-style: disc; }

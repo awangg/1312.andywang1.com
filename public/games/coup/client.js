@@ -233,7 +233,7 @@ function mySeat(g, me, seatName) {
 
 const coinText = n => `${n} ${n === 1 ? 'coin' : 'coins'}`;
 
-/** Phones show the count as text; larger screens show coins, with every five as a stack (see style.css). */
+/** Coins, with every five as a stack. With a mouse, the count only shows on hover (see style.css). */
 const coinPile = n => h('span', { className: `coins ${n ? '' : 'none'}` },
   h('span', { className: 'pile' }, [...Array(Math.floor(n / 5)).fill('stack'), ...Array(n % 5).fill('coin')].map(name =>
     h('img', { className: name, src: `assets/coup/${name}.svg`, alt: '' }))),

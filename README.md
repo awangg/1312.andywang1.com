@@ -63,7 +63,7 @@ A few rules keep the games separate:
 1. Write the rules in `src/games/<game>/engine.ts`, with tests in `test/games/<game>/`.
 2. Implement `Game` in `src/games/<game>/index.ts`. Take care with `view`, which decides what each player can see.
 3. Add it to `src/games/index.ts`.
-4. Build its screens in `public/games/<game>/`, with images in `public/assets/<game>/`. The top of `public/shell.js` lists what `client.js` provides, including limits such as `largeScreen`.
+4. Build its screens in `public/games/<game>/`, with images in `public/assets/<game>/`. The top of `public/shell.js` lists what `client.js` provides. Screens are always at least 704 by 480 pixels, since the site asks for a tablet or computer on anything smaller.
 5. Add it to `GAMES` in `public/shell.js`, which sets the order of the game picker.
 
 Use the same id for `<game>` everywhere. A game marked `comingSoon` is listed in the picker but can't be chosen, so it only needs step 5 and a `client.js`.
