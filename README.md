@@ -75,6 +75,6 @@ docker compose up -d --build
 
 This builds and starts the `games` service on port 3000. Set `PORT` to publish it on a different one.
 
-Some limits are per person, going by IP address: open rooms, connections and wrong room codes. Behind reverse proxies, set `TRUST_PROXY` to how many there are (usually 1), or everyone will share those limits. Leave it unset otherwise, since it lets visitors fake their address. WebSockets are only accepted from the site's own pages, so set `SITE_HOST` if it isn't at `1312.andywang1.com` and the proxy changes the `Host` header.
+Some limits are per person, going by IP address: open rooms, connections and wrong room codes. Behind reverse proxies, set `TRUST_PROXY` to how many there are, or everyone will share those limits. Cloudflare counts as one, so Cloudflare in front of Nginx Proxy Manager is 2. Leave it unset otherwise, since it lets visitors fake their address. WebSockets are only accepted from the site's own pages, so set `SITE_HOST` if it isn't at `1312.andywang1.com` and the proxy changes the `Host` header.
 
 Rooms are kept in memory, so restarting or updating the server ends any games in progress.
