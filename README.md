@@ -21,7 +21,14 @@ One server runs every game. It handles the rooms, and each game plugs in its own
 
 ```
 src/
-  server.ts          rooms, seats, hosting, the turn clock, WebSockets, static files
+  server.ts          starts everything and connects it
+  static.ts          serves public/
+  sockets.ts         WebSockets, and the limits on them
+  rooms/             knows nothing about any one game, or about sockets
+    registry.ts      every open room, and the ways into one
+    room.ts          seats, hosting, and choosing a game
+    match.ts         one game being played: its state and the turn clock
+    messages.ts      what browsers can ask for
   address.ts         who a connection is from
   cards.ts           a standard deck, for games that use one
   game.ts            the Game interface: everything the server needs from a game
@@ -48,6 +55,7 @@ public/              plain HTML, CSS and JavaScript, with no build step
 test/
   cards.test.ts
   server.test.ts     rooms and connections, over real WebSockets
+  rooms/             rooms by themselves
   games/
     coup/
       engine.test.ts
