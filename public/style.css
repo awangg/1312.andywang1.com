@@ -171,3 +171,7 @@ dialog dd { color: var(--muted); }
 dialog > button { width: 100%; }
 
 .sr-only { position: absolute; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Playing cards, from cards.js. Games set the width. */
+
+.playing-card { display: block; aspect-ratio: 2 / 3; }

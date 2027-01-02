@@ -24,6 +24,7 @@ src/
   server.ts          rooms, seats, hosting, the turn clock, WebSockets, static files
   address.ts         who a connection is from
   random.ts          unpredictable randomness, for shuffling
+  cards.ts           a standard deck, for games that use one
   game.ts            the Game interface: everything the server needs from a game
   games/
     index.ts         the list of games
@@ -34,14 +35,16 @@ src/
 public/              plain HTML, CSS and JavaScript, with no build step
   index.html
   shell.js           connection, home screen, lobby, game picker and room controls
+  cards.js           draws the cards
   style.css          shared styles
   games/
     coup/
       client.js      the table and controls
       style.css
     mahjong/
-  assets/            images, in a folder per game
+  assets/            images, in a folder per game, plus cards/ for the shared deck
 test/
+  cards.test.ts
   server.test.ts     rooms and connections, over real WebSockets
   games/
     coup/
